@@ -149,7 +149,7 @@ const T=[null,
  cours:`<p>Tu maîtrises maintenant les trois langages du numérique. Voici ce que tu dois savoir faire avant d'aborder la <b>conversion analogique-numérique</b> :</p>
  <div class="box"><b class="t">Compétences visées</b>✔ Convertir entre binaire, décimal et hexadécimal sur 8 bits<br>✔ Déterminer le nombre de bits nécessaires et la valeur maximale<br>✔ Calculer un quantum, un code et la tension correspondante</div>
  <div class="real"><b class="t">Prochain chapitre</b>Échantillonnage, quantification et codage : tu réutiliseras 2<sup>n</sup>, q = V<sub>ref</sub> ÷ 2<sup>n</sup> et la lecture des codes en binaire et en hexadécimal.</div>
- <p class="note">L'évaluation de classe comporte 20 questions, réparties en 5 étapes de 4 questions. Le professeur débloque chaque étape pour toute la classe ; les questions s’enchaînent ensuite automatiquement.</p>`}]
+ <p class="note">L'évaluation de classe comporte 5 étapes de 20 questions, soit 100 questions au total. Le professeur débloque chaque étape pour toute la classe ; les questions s’enchaînent ensuite automatiquement.</p>`}]
 
 /* ---- composants interactifs ---- */
 function mkByte(el,cb,q){let v=0;el.innerHTML=`<div class="bits${q?' q':''}">${[7,6,5,4,3,2,1,0].map(i=>`<button class="bit" data-i="${i}" aria-pressed="false" aria-label="Bit ${i}"><small>2<sup>${i}</sup></small><span class="v">0</span><small>${2**i}</small></button>`).join('')}</div>`;
@@ -237,7 +237,7 @@ function renderRail(){$('#rail').innerHTML=[1,2,3,4,5].map(k=>{const n=ME.etapes
  return `<button class="stp ${done(k)?'done':o?'':'lock'} ${k===cur?'sel':''}" data-k="${k}"><span class="nb">${k}</span><span class="nm">${T[k].t}</span><span class="st">${done(k)?'✔ Validée · '+(n?n.bon+'/'+n.n:''):o?'Ouverte':'🔒 Verrouillée'}</span></button>`}).join('')}
 $('#rail').onclick=e=>{const b=e.target.closest('.stp');if(b){cur=+b.dataset.k;renderAll()}};
 function renderCtl(){const c=$('#ctl');if(!c)return;const k=cur,e=exo(k),ready=ME.libre||k===5||(Number(ME.etapes.exoVerifie&&ME.etapes.exoVerifie[k])||0)>=SEUIL();
- if(k===5&&!done(k)){c.innerHTML='<p class="note">Cette étape correspond à la dernière partie de l’évaluation de classe (4 questions sur 20), accessible dans le panneau dédié après déblocage par le professeur.</p>';return}
+ if(k===5&&!done(k)){c.innerHTML='<p class="note">Cette étape correspond à la dernière partie de l’évaluation de classe (20 questions sur 100), accessible dans le panneau dédié après déblocage par le professeur.</p>';return}
  if(done(k)){c.innerHTML=`<p><b class="ok" style="color:var(--ok)">Étape validée.</b> Score : ${ME.etapes.notes[k]?ME.etapes.notes[k].bon+' / '+ME.etapes.notes[k].n:''} (note de ${ME.etapes.notes[k]?String(ME.etapes.notes[k].note).replace('.',','):'–'} / 20).</p><button id="ctlRev">Revoir la correction</button>`;$('#ctlRev').onclick=()=>review(k)}
  else{c.innerHTML=`<p class="note">${k===5?'Une seule tentative. Reste sur cette page jusqu\'à la fin : si tu la quittes, le professeur le verra.':'Questions personnelles (nombres différents pour chaque élève), une seule tentative, correction détaillée après l\'envoi. Reste sur cette page : si tu la quittes, le professeur le verra.'}</p><button class="go" id="ctlGo" ${ready&&online?'':'disabled'}>${k===5?'Commencer l\'évaluation finale':'Passer le contrôle de l\'étape '+k}</button>${!online?'<p class="note">Aperçu hors connexion : le contrôle fonctionne uniquement depuis l\'application web.</p>':''}`;$('#ctlGo').onclick=()=>openQuiz(k)}}
 function renderAll(){renderRail();const k=cur,t=T[k];
@@ -253,8 +253,7 @@ async function openQuiz(k){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Cha
  try{const r=await call('quiz',ME.token,k);if(r.erreur)throw new Error(r.erreur);quizSent=false;
   box.innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">${k===5?'Évaluation finale':'Contrôle'}</h2><p class="note">Réponds à toutes les questions puis envoie. Les réponses sont définitives. Pour les nombres décimaux, la virgule ou le point sont acceptés ; en binaire, écris les bits sans espace.</p>
   <form class="quiz" id="qf">${r.questions.map(q=>`<fieldset><legend>${q.i+1}. ${esc(q.q)}</legend>${q.t==='qcm'?q.o.map(o=>`<label><input type="radio" name="q${q.i}" value="${esc(o)}">${esc(o)}</label>`).join(''):`<input class="ans" name="q${q.i}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Réponse" placeholder="${q.t==='bin'?'bits':q.t==='hex'?'hexa':'nombre'}">`}</fieldset>`).join('')}
-  <p class="row"><button class="go" type="submit" id="qs">Envoyer mes réponses</button><button type="button" id="qc">Plus tard</button></p><p class="msg" id="qm"></p></form>`;
-  $('#qc').onclick=()=>{quizSent=true;ov.classList.remove('on')};
+  <p class="row"><button class="go" type="submit" id="qs">Envoyer mes réponses</button></p><p class="msg" id="qm"></p></form>`;
   $('#qf').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,ans=r.questions.map(q=>{const el=f.elements['q'+q.i];return el?(el.value||'').trim():''});
    if(ans.some(a=>a==='')&&!confirm('Certaines questions sont vides : elles compteront comme fausses. Envoyer quand même ?'))return;
    $('#qs').disabled=true;$('#qm').textContent='Envoi…';
@@ -262,13 +261,14 @@ async function openQuiz(k){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Cha
    catch(err){$('#qs').disabled=false;$('#qm').textContent=err.message||'Envoi impossible, réessaie.'}}}
  catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="quizCloseError">Fermer</button>`;$('#quizCloseError').onclick=()=>ov.classList.remove('on')}}
 let evalQuestionIndex=0,evalStage=0,evalPoll=null,evalSubmitting=false,evalClosed=false;
+let evalExitId=null,evalExitTimer=null,evalExitRequest=false,evalNotice='';
 function evaluationWait(message){const close=evalQuestionIndex===0?'<p><button id="evalClose">Retour au cours</button></p>':'';$('#ovb').innerHTML=`<p class="note">Évaluation de classe${evalStage?' · étape '+evalStage:''}</p><h2 style="font-size:26px;margin:6px 0">En attente du professeur</h2><p>${esc(message||'L’étape suivante restera verrouillée jusqu’à son autorisation.')}</p>${close}`;
  if(evalQuestionIndex===0&&$('#evalClose'))$('#evalClose').onclick=()=>{clearInterval(evalPoll);evalPoll=null;$('#ov').classList.remove('on')}}
 function evaluationForm(r){
  const box=$('#ovb'),answer=r.t==='qcm'
   ?`<div class="opts">${r.o.map(o=>`<label><input type="radio" name="evalAnswer" value="${esc(o)}">${esc(o)}</label>`).join('')}</div>`
   :`<input class="ans" name="evalAnswer" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="${r.t==='bin'?'bits':r.t==='hex'?'hexa':'nombre'}">`;
- box.innerHTML=`<div class="warn stk"><b>Évaluation en cours.</b> Quitter cette page ou changer d’onglet mettra un zéro à la question affichée.</div>
+ box.innerHTML=`${evalNotice?`<div class="warn">${esc(evalNotice)}</div>`:''} <div class="warn stk"><b>Évaluation en cours.</b> Quitter cette page ou changer d’onglet déclenche une vérification de 5 secondes ; une sortie prolongée mettra un zéro à la question affichée.</div>
   <p class="note">Évaluation de classe · Étape ${r.etape} · Question ${r.question} / ${r.total}</p><h2 style="font-size:24px;margin:6px 0">${esc(r.q)}</h2>
   <form class="quiz" id="evalForm">${answer}<p class="row"><button class="go" type="submit" id="evalSend">Enregistrer ma réponse</button></p><p class="msg" id="evalMsg" aria-live="polite"></p></form>`;
  evalStage=r.etape;evalQuestionIndex=r.question;evalClosed=false;evalSubmitting=false;
@@ -286,7 +286,17 @@ async function pollEvaluation(){
  try{
   const r=await call('evaluationQuestion',ME.token);
   if(r.erreur)throw new Error(r.erreur);
+  if(r.penalites&&r.penalites.length)evalNotice='Sortie prolongée détectée : la question '+r.penalites.join(', ')+(r.penalites.length>1?' a été notée zéro.':' a été notée zéro.');
   if(r.terminee){clearInterval(evalPoll);evalPoll=null;evalQuestionIndex=0;evalStage=r.etape;await review(r.etape,'evaluation');renderAll();return}
+  if(r.attenteConfirmation&&r.eventId){
+   evalQuestionIndex=0;evalStage=r.etape;evaluationWait('Un changement de visibilité a été détecté. Vérification du délai de grâce…');
+   if(document.hidden)return;
+   const checked=await call('annulerSortieEvaluation',ME.token,r.eventId);
+   if(checked.erreur)throw new Error(checked.erreur);
+   if(checked.penalite)evalNotice='Le délai de grâce de 5 secondes est dépassé : la question '+checked.question+' a été notée zéro.';
+   else evalNotice='Sortie brève détectée; tu es revenu dans les 5 secondes, aucune pénalité n’est appliquée.';
+   await pollEvaluation();return;
+  }
   if(r.active){
    if(evalStage!==r.etape)$('#ov').classList.add('on');
    $('#evalStatus').textContent='Étape '+r.etape+' · question '+r.question+' / '+r.total+' ouverte pour la classe.';
@@ -298,7 +308,7 @@ async function pollEvaluation(){
  }catch(err){if($('#ov').classList.contains('on'))evaluationWait(err.message||'Connexion au serveur interrompue. Réessaie dans quelques secondes.')}
 }
 async function openEvaluation(){
- $('#ov').classList.add('on');evalQuestionIndex=0;evaluationWait('Vérification des droits et de l’étape actuellement débloquée.');
+ quizSent=true;$('#ov').classList.add('on');evalQuestionIndex=0;evalNotice='';evaluationWait('Vérification des droits et de l’étape actuellement débloquée.');
  await pollEvaluation();if(!evalPoll&&$('#ov').classList.contains('on'))evalPoll=setInterval(pollEvaluation,3000);
 }
 $('#evalStart').onclick=openEvaluation;
@@ -311,13 +321,47 @@ async function review(k,mode){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>
    renderAll();window.scrollTo(0,0)}}
  catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="evalCloseError">Fermer</button>`;$('#evalCloseError').onclick=()=>ov.classList.remove('on')}}
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden)return;
- if(evalQuestionIndex&&!evalSubmitting&&!evalClosed){evalClosed=true;const index=evalQuestionIndex;
-  $('#ovb').innerHTML='<div class="warn"><b>Page quittée.</b> La question en cours est notée 0 ; les autres restent inchangées.</div>';
-  call('signalerSortieEvaluation',ME.token,index).then(pollEvaluation).catch(()=>{})}
- if(!quizSent&&$('#ov').classList.contains('on'))call('sortie',ME.token,quizK).catch(()=>{})
+ if(document.hidden){
+  if(evalQuestionIndex&&!evalSubmitting&&!evalClosed){evalClosed=true;evalExitRequest=true;const index=evalQuestionIndex;
+   $('#ovb').innerHTML='<div class="warn"><b>Changement de visibilité détecté.</b> Retourne dans les 5 secondes pour éviter une pénalité. Si la page reste cachée, un zéro sera attribué à cette question seulement.</div>';
+   call('signalerSortieEvaluation',ME.token,index).then(result=>{
+    evalExitRequest=false;
+    if(result.erreur){evalNotice=result.erreur;return}
+    if(result.statut!=='en_attente')return;
+    evalExitId=result.eventId;
+    if(document.hidden)evalExitTimer=setTimeout(confirmerSortieEnAttente,Math.max(0,result.echeance-Date.now()));
+    else annulerSortieEnAttente();
+   }).catch(()=>{evalExitRequest=false});
+  }
+  if(!quizSent&&$('#ov').classList.contains('on'))call('sortie',ME.token,quizK).catch(()=>{});
+  return;
+ }
+ if(evalExitTimer){clearTimeout(evalExitTimer);evalExitTimer=null}
+ if(evalExitId)annulerSortieEnAttente();
+ else if(evalExitRequest){evalNotice='Retour détecté; vérification de la sortie en cours.'}
+ else if(evalClosed){evalClosed=false;pollEvaluation()}
 });
-window.addEventListener('pagehide',()=>{if(evalQuestionIndex&&!evalSubmitting&&!evalClosed)call('signalerSortieEvaluation',ME.token,evalQuestionIndex).catch(()=>{})});
+async function confirmerSortieEnAttente(){
+ evalExitTimer=null;if(!evalExitId)return;
+ try{const r=await call('confirmerSortieEvaluation',ME.token,evalExitId);if(r.erreur)throw new Error(r.erreur);
+  if(r.attente){evalExitTimer=setTimeout(confirmerSortieEnAttente,Math.max(0,r.echeance-Date.now()));return}
+  if(r.penalite)evalNotice='Le délai de grâce de 5 secondes est dépassé : la question '+r.question+' a été notée zéro.';
+  evalExitId=null;evalClosed=false;evalQuestionIndex=0;await pollEvaluation()
+ }catch(err){evalNotice=err.message||'La vérification de la sortie a échoué.'}
+}
+async function annulerSortieEnAttente(){
+ if(!evalExitId)return;const id=evalExitId;evalExitId=null;
+ try{const r=await call('annulerSortieEvaluation',ME.token,id);if(r.erreur)throw new Error(r.erreur);
+  evalClosed=false;evalQuestionIndex=0;
+  if(r.penalite)evalNotice='Le délai de grâce de 5 secondes est dépassé : la question '+r.question+' a été notée zéro.';
+  else evalNotice='Sortie brève détectée; tu es revenu dans les 5 secondes, aucune pénalité n’est appliquée.';
+  await pollEvaluation()
+ }catch(err){evalExitId=id;evalNotice=err.message||'La vérification de la sortie a échoué.'}
+}
+window.addEventListener('pagehide',()=>{
+ if(evalQuestionIndex&&!evalSubmitting&&!evalClosed&&!evalExitRequest)
+  call('signalerSortieEvaluation',ME.token,evalQuestionIndex).catch(()=>{});
+});
 
 /* ---- connexion ---- */
 async function enter(){const identifiant=$('#fId').value,motDePasse=$('#fPass').value;$('#lmsg').textContent='Connexion…';
