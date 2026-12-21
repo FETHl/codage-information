@@ -67,12 +67,36 @@ body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj
       <div><b id="kVal">0</b><span>étapes validées en moyenne</span></div>
       <div><b id="kAvg">–</b><span>moyenne de la classe /20</span></div>
     </div>
+    <section class="an hide-proj">
+      <h2>Évaluations par étape · classe entière</h2>
+      <p class="small" id="evalInfo">Évaluation fermée.</p>
+      <div class="ctl">
+        <button id="evalOpen" class="go">Ouvrir l’évaluation de l’étape 1</button>
+        <button id="evalNext">Débloquer l’étape suivante</button>
+        <button id="evalStop">Suspendre l’évaluation</button>
+      </div>
+      <p class="small">Les 20 questions sont réparties en 5 étapes de 4 questions. Elles s’enchaînent automatiquement dans chaque étape. L’étape suivante ne peut être ouverte qu’après la fin de l’étape par tous les comptes élèves actifs.</p>
+    </section>
     <div class="tabs hide-proj" role="tablist"><button role="tab" aria-selected="true" data-tab="suivi">Suivi et notes</button><button role="tab" aria-selected="false" data-tab="analyse">Analyse par question</button></div>
     <div id="vSuivi">
-      <div class="scroll"><table><thead><tr><th>Élève</th><th class="c">Étape 1</th><th class="c">Étape 2</th><th class="c">Étape 3</th><th class="c">Étape 4</th><th class="c">Éval. finale</th><th class="c">Moyenne /20</th><th class="c" title="Exercices réussis / ratés / indices">Entraînement</th><th>Où en est-il ?</th><th class="act">Action</th></tr></thead><tbody id="tb"><tr><td colspan="10">Chargement…</td></tr></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Élève</th><th class="c">Étape 1</th><th class="c">Étape 2</th><th class="c">Étape 3</th><th class="c">Étape 4</th><th class="c">Éval. finale</th><th class="c">Moyenne /20</th><th class="c" title="Exercices réussis / ratés / indices">Entraînement</th><th>Progression / évaluation</th><th class="act">Action</th></tr></thead><tbody id="tb"><tr><td colspan="10">Chargement…</td></tr></tbody></table></div>
       <p class="hide-proj" style="margin-top:12px"><button id="copyE">Copier le tableau (Pronote ou tableur)</button></p>
       <p class="small hide-proj">Note de chaque étape sur 20 = (bonnes réponses ÷ nombre de questions) × 20. La moyenne compte l'évaluation finale deux fois. Entraînement : exercices réussis / ratés / indices. ⚠ = page quittée pendant un contrôle. Survolez une note pour voir le détail et la durée. « Actif » = action il y a moins de 2 minutes.</p>
     </div>
+    <section class="an hide-proj" id="accounts">
+      <h2>Comptes élèves</h2>
+      <p class="small">Les mots de passe ne sont jamais affichés. Laisse le champ vide pour conserver le mot de passe lors d’une modification. La désactivation conserve les résultats.</p>
+      <form class="ctl" id="newAccount">
+        <input name="nom" placeholder="Nom" aria-label="Nom" required>
+        <input name="prenom" placeholder="Prénom" aria-label="Prénom" required>
+        <input name="classe" placeholder="Classe" aria-label="Classe" required>
+        <input name="identifiant" placeholder="Identifiant" aria-label="Identifiant" required>
+        <input name="motDePasse" type="password" placeholder="Mot de passe (8 caractères min.)" aria-label="Mot de passe" minlength="8" required>
+        <button class="go" type="submit">Ajouter le compte</button>
+        <span class="msg" id="accountMsg" aria-live="polite"></span>
+      </form>
+      <div class="scroll"><table><thead><tr><th>Élève / classe</th><th>Identifiant</th><th>Nouveau mot de passe (facultatif)</th><th>Actions</th></tr></thead><tbody id="accountsBody"></tbody></table></div>
+    </section>
     <div id="vAn" hidden></div>
   </main>
 </div>
@@ -81,7 +105,7 @@ body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=v=>String(Math.round(v*10)/10).replace('.',','),call=(fn,...a)=>new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
 const NOMS={1:'Étape 1 · Bits et numération',2:'Étape 2 · Binaire ↔ décimal',3:'Étape 3 · Hexadécimal',4:'Étape 4 · Capacité et CAN',5:'Évaluation finale'};
-let pwd='',data=null,timer=null,pending=null,txt='';
+let pwd='',data=null,timer=null,pending=null,txt='',accounts=[];
 try{pwd=sessionStorage.getItem('bin-pwd')||''}catch(e){}
 const lvl=n=>n==null?'n-no':n>=14?'n-hi':n>=10?'n-mid':'n-lo',dur=s=>s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s';
 async function load(){try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);data=r;render();$('#upd').textContent='Mis à jour à '+new Date().toLocaleTimeString('fr-FR')}
@@ -89,6 +113,12 @@ async function load(){try{const r=await call('tableau',pwd);if(r.erreur)throw ne
 function render(){if(!data)return;const now=data.now+(Date.now()-(window.t0||Date.now())),sel=$('#cls'),c=sel.value,classes=[...new Set(data.rows.map(r=>r.classe))].sort();
  if(sel.options.length-1!==classes.length){sel.innerHTML='<option value="">Toutes les classes</option>'+classes.map(k=>`<option>${esc(k)}</option>`).join('');sel.value=c}
  $('#sub').textContent='Code de séance : '+data.code+(data.ouvert?' · cours ouvert':' · cours fermé')+' · seuil d\'entraînement : '+data.seuil;$('#open').textContent=data.ouvert?'Fermer le cours':'Ouvrir le cours';$('#libre').textContent=data.libres?'Étapes : toutes ouvertes':'Étapes : verrouillées';
+ const ev=data.evaluation,stage=ev.etape,done=ev.terminees||0,total=ev.participants||0;
+ $('#evalInfo').textContent=ev.active?'Étape '+stage+' ouverte · '+done+' / '+total+' élèves ont terminé ('+ev.total+' questions).':stage?'Étape '+stage+' suspendue · '+done+' / '+total+' élèves terminés.':'Évaluation fermée.';
+ $('#evalOpen').textContent=stage?'Reprendre l’étape '+stage:'Ouvrir l’évaluation de l’étape 1';
+ $('#evalNext').textContent='Débloquer l’étape '+(stage+1);
+ $('#evalOpen').disabled=ev.active||stage>=5&&done===total;
+ $('#evalNext').disabled=!ev.active||stage>=5||done<total;$('#evalStop').disabled=!ev.active;
  const rows=data.rows.filter(r=>!sel.value||r.classe===sel.value).sort((a,b)=>(a.classe+a.nom+a.prenom).localeCompare(b.classe+b.nom+b.prenom,'fr'));
  const act=r=>now-r.der<=120000,nb=r=>[1,2,3,4,5].filter(k=>r.et[k]).length,ms=rows.filter(r=>r.moy!=null);
  $('#kCon').textContent=rows.length;$('#kRun').textContent=rows.filter(act).length;$('#kVal').textContent=rows.length?nf(rows.reduce((s,r)=>s+nb(r),0)/rows.length):'0';$('#kAvg').textContent=ms.length?nf(ms.reduce((s,r)=>s+r.moy,0)/ms.length):'–';
@@ -99,14 +129,27 @@ function render(){if(!data)return;const now=data.now+(Date.now()-(window.t0||Dat
   const e=[1,2,3,4].reduce((s,k)=>{const x=r.exo[k];return x?[s[0]+x.ok,s[1]+x.ko,s[2]+x.h]:s},[0,0,0]);
   const lab=!cur?['Terminé','t-fin']:!act(r)?['Inactif','t-idle']:['Actif','t-run'];
   lines.push([r.classe,r.nom,r.prenom,...[1,2,3,4,5].map(k=>r.et[k]?String(r.et[k].note).replace('.',','):''),r.moy!=null?String(r.moy).replace('.',','):''].join('\t'));
-  return `<tr><td class="who"><b>${esc(r.prenom)} ${esc(r.nom)}</b><span>${esc(r.classe)}</span></td>${cells.join('')}<td class="c"><b>${r.moy!=null?nf(r.moy):'—'}</b></td><td class="c small">${e[0]} / ${e[1]} / ${e[2]}</td>
-  <td><span class="tag ${lab[1]}">${lab[0]}</span> <span class="small">${cur?NOMS[cur].replace(' · ',' ').split(' ').slice(0,2).join(' '):''}</span></td><td class="act"><button data-id="${esc(r.id)}">${pending===r.id?'Confirmer ?':'Réinitialiser'}</button></td></tr>`}).join(''):'<tr><td colspan="10">Aucun élève connecté pour l\'instant. Donnez-leur le lien et le code de séance.</td></tr>';
+  const ev=(r.evaluation&&r.evaluation.etapes)||{},evRows=Object.keys(ev).map(s=>{const a=ev[s];if(!a)return'';const answered=Object.keys(a.reponses||{}).length,total=data.labels[s]?data.labels[s].length:0,answers=Object.keys(a.reponses||{}).sort((x,y)=>+x-+y).map(q=>`<div><b>Q${q} :</b> ${esc(a.reponses[q]||'(vide)')}${a.fermees&&a.fermees[q]?' · <b style="color:var(--bad)">0 automatique (sortie)</b>':''}</div>`).join('');
+   return `<h4>Étape ${s} · ${answered}/${total} question(s)${a.terminee?' · note '+nf(a.note)+' / 20':''}</h4>${answers||'<p class="small">Aucune réponse enregistrée.</p>'}${(a.sorties||[]).map(x=>`<div class="small">Sortie Q${x.question} · ${esc(x.date)}</div>`).join('')}`}).join('');
+  const activeStage=data.evaluation.etape,activeEval=ev[activeStage],evDone=Object.keys(ev).filter(s=>ev[s]&&ev[s].terminee).length,evExits=Object.keys(ev).reduce((n,s)=>n+(ev[s]&&ev[s].sorties?ev[s].sorties.length:0),0),activeProgress=activeEval?Object.keys(activeEval.reponses||{}).length+'/'+(data.labels[activeStage]||[]).length:'0/'+(data.labels[activeStage]||[]).length;
+  const suivi=`${lab[0]} · ${cur?NOMS[cur].replace(' · ',' ').split(' ').slice(0,2).join(' '):'parcours terminé'} · évaluations ${evDone}/5${activeEval&&!activeEval.terminee?' · étape '+activeStage+' '+activeProgress:''} · sorties ${evExits}`;
+  return `<tr><td class="who"><b>${esc(r.prenom)} ${esc(r.nom)}</b><span>${esc(r.classe)} · ${esc(r.identifiant||'sans compte')}</span></td>${cells.join('')}<td class="c"><b>${r.moy!=null?nf(r.moy):'—'}</b></td><td class="c small">${e[0]} / ${e[1]} / ${e[2]}</td>
+  <td><span class="tag ${lab[1]}">${lab[0]}</span><div class="small">${esc(suivi.replace(lab[0]+' · ','').replace('· évaluations','· évaluations'))}</div><details><summary class="small">Réponses et événements</summary>${evRows||'<p class="small">Aucune réponse enregistrée.</p>'}</details></td><td class="act"><button data-id="${esc(r.id)}">${pending===r.id?'Confirmer ?':'Réinitialiser'}</button></td></tr>`}).join(''):'<tr><td colspan="10">Aucun élève connecté pour l\'instant.</td></tr>';
  txt='Classe\tNom\tPrénom\tÉtape 1\tÉtape 2\tÉtape 3\tÉtape 4\tÉval finale\tMoyenne /20\n'+lines.join('\n');renderAn(rows)}
 function renderAn(rows){let h='';for(let k=1;k<=5;k++){const ok=rows.filter(r=>r.et[k]);if(!ok.length){h+=`<div class="an"><h2>${NOMS[k]}</h2><p class="small">Aucun élève n'a encore validé cette étape.</p></div>`;continue}
   const avg=ok.reduce((s,r)=>s+r.et[k].note,0)/ok.length;
   h+=`<div class="an"><h2>${NOMS[k]} <span class="small">· ${ok.length} élève(s) · moyenne ${nf(avg)} / 20</span></h2>`+data.labels[k].map((l,i)=>{const p=Math.round(ok.reduce((s,r)=>s+(r.et[k].quiz[i]?1:0),0)/ok.length*100),col=p>=70?'var(--ok)':p>=50?'#d99a00':'var(--bad)';
    return `<div class="ar"><span>Q${i+1} · ${esc(l)}</span><i><b style="width:${p}%;background:${col}"></b></i><b>${p} %</b></div>`}).join('')+'</div>'}
  $('#vAn').innerHTML=h+'<p class="small">Les questions en rouge (moins de 50 % de réussite) sont à reprendre en classe.</p>'}
+function renderAccounts(){const body=$('#accountsBody');if(!body)return;
+ body.innerHTML=accounts.map(a=>`<tr data-id="${esc(a.id)}"><td><input data-field="nom" aria-label="Nom de ${esc(a.prenom)}" value="${esc(a.nom)}"><input data-field="prenom" aria-label="Prénom" value="${esc(a.prenom)}"><input data-field="classe" aria-label="Classe" value="${esc(a.classe)}"></td>
+ <td><input data-field="identifiant" aria-label="Identifiant" value="${esc(a.identifiant||'')}"></td><td><input data-field="password" type="password" autocomplete="new-password" placeholder="${a.compteActif?'Conserver':'Définir (8 caractères min.)'}" minlength="8"></td>
+ <td><button data-account-save>Enregistrer</button> <button data-account-disable>${a.compteActif?'Désactiver':'Supprimer'}</button></td></tr>`).join('')||'<tr><td colspan="4">Aucun compte élève pour le moment.</td></tr>'}
+async function refreshAccounts(){try{const r=await call('comptesEleves',pwd);if(r.erreur)throw new Error(r.erreur);accounts=r.eleves;renderAccounts()}
+ catch(e){$('#accountMsg').textContent=e.message||'Chargement des comptes impossible.'}}
+async function evalAction(action){const b=$('#evalInfo');b.textContent='Mise à jour…';
+ try{const r=await call('piloterEvaluation',pwd,action);if(r.erreur)throw new Error(r.erreur);await load()}
+ catch(e){b.textContent=e.message||'Commande impossible.'}}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));const an=b.dataset.tab==='analyse';$('#vAn').hidden=!an;$('#vSuivi').hidden=an});
 $('#copyE').onclick=async()=>{try{await navigator.clipboard.writeText(txt);$('#copyE').textContent='Copié !'}catch(e){$('#copyE').textContent='Copie impossible ici'}setTimeout(()=>$('#copyE').textContent='Copier le tableau (Pronote ou tableur)',1800)};
 $('#libre').onclick=async()=>{await call('etapesLibres',pwd,!data.libres);load()};
@@ -116,9 +159,25 @@ $('#proj').onclick=()=>{document.body.classList.toggle('proj');$('#proj').textCo
 $('#tb').addEventListener('click',async e=>{const b=e.target.closest('button[data-id]');if(!b)return;const id=b.dataset.id;
  if(pending!==id){pending=id;render();setTimeout(()=>{if(pending===id){pending=null;render()}},6000);return}
  pending=null;b.disabled=true;b.textContent='…';await call('reinitialiser',pwd,id);load()});
+$('#evalOpen').onclick=()=>evalAction('demarrer');$('#evalNext').onclick=()=>evalAction('suivante');$('#evalStop').onclick=()=>evalAction('suspendre');
+$('#newAccount').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());$('#accountMsg').textContent='Création…';
+ try{const r=await call('creerCompteEleve',pwd,d.nom,d.prenom,d.classe,d.identifiant,d.motDePasse);if(r.erreur)throw new Error(r.erreur);
+  f.reset();$('#accountMsg').textContent='Compte enregistré.';await refreshAccounts();await load()}
+ catch(err){$('#accountMsg').textContent=err.message||'Création impossible.'}};
+$('#accountsBody').addEventListener('click',async e=>{const row=e.target.closest('tr[data-id]');if(!row)return;const id=row.dataset.id;
+ if(e.target.closest('[data-account-save]')){const v=s=>row.querySelector(`[data-field="${s}"]`).value;$('#accountMsg').textContent='Enregistrement…';
+  try{const r=await call('modifierCompteEleve',pwd,id,v('nom'),v('prenom'),v('classe'),v('identifiant'),v('password'));if(r.erreur)throw new Error(r.erreur);
+   $('#accountMsg').textContent='Compte modifié.';await refreshAccounts();await load()}
+  catch(err){$('#accountMsg').textContent=err.message||'Modification impossible.'}
+ }else if(e.target.closest('[data-account-disable]')){
+  if(!confirm('Désactiver ce compte ? Les résultats seront conservés.'))return;
+  try{const r=await call('supprimerCompteEleve',pwd,id);if(r.erreur)throw new Error(r.erreur);$('#accountMsg').textContent='Compte désactivé.';await refreshAccounts();await load()}
+  catch(err){$('#accountMsg').textContent=err.message||'Désactivation impossible.'}
+ }});
 async function enter(){pwd=$('#pwd').value||pwd;if(!pwd)return;$('#lmsg').textContent='Vérification…';
  try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);try{sessionStorage.setItem('bin-pwd',pwd)}catch(e){}
-  window.t0=Date.now();$('#loginBox').hidden=true;$('#app').hidden=false;data=r;render();clearInterval(timer);timer=setInterval(()=>{window.t0=Date.now();load()},5000)}
+  const a=await call('comptesEleves',pwd);if(a.erreur)throw new Error(a.erreur);accounts=a.eleves;
+  window.t0=Date.now();$('#loginBox').hidden=true;$('#app').hidden=false;data=r;render();renderAccounts();clearInterval(timer);timer=setInterval(()=>{window.t0=Date.now();load()},5000)}
  catch(e){$('#lmsg').textContent=e.message||'Erreur'}}
 $('#enter').onclick=enter;$('#pwd').addEventListener('keydown',e=>{if(e.key==='Enter')enter()});
 if(pwd)enter();

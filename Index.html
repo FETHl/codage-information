@@ -80,17 +80,25 @@ ol.rv{padding-left:20px;display:grid;gap:10px}ol.rv li{border-left:5px solid var
 <div class="in">
   <section class="login" id="loginBox">
     <h2 style="font-size:24px">Connexion</h2>
-    <label>Nom<input id="fNom" autocomplete="family-name"></label>
-    <label>Prénom<input id="fPre" autocomplete="given-name"></label>
-    <label>Classe<input id="fCla" placeholder="1STI2D" autocomplete="off"></label>
-    <label>Code de séance (donné par le professeur)<input id="fCode" autocomplete="off"></label>
-    <button class="go" id="goBtn">Entrer dans le cours</button>
+    <label>Identifiant personnel<input id="fId" autocomplete="username"></label>
+    <label>Mot de passe<input id="fPass" type="password" autocomplete="current-password"></label>
+    <button class="go" id="goBtn">Se connecter</button>
     <p class="msg" id="lmsg" aria-live="polite"></p>
   </section>
 
   <main id="app" hidden>
     <p style="margin:20px 0 0"><b id="hello"></b> <span class="note" id="modeNote"></span></p>
+    <details class="panel" style="margin-top:14px"><summary style="cursor:pointer;font-weight:800">Modifier mon mot de passe</summary>
+      <div class="row" style="margin-top:10px"><label>Mot de passe actuel<input id="oldPass" type="password" autocomplete="current-password"></label>
+      <label>Nouveau mot de passe<input id="newPass" type="password" autocomplete="new-password" minlength="8"></label>
+      <button id="changePass">Enregistrer</button></div><p class="msg" id="passMsg" aria-live="polite"></p>
+    </details>
     <div class="rail" id="rail"></div>
+    <section class="panel" id="classEvaluation">
+      <p class="k">Mode évaluation · piloté par le professeur</p><h2 style="font-size:22px">Évaluation de classe par étape</h2>
+      <p class="note" id="evalStatus">Les questions d’une étape s’enchaînent automatiquement après son ouverture par le professeur.</p>
+      <button class="go" id="evalStart">Ouvrir l’évaluation</button>
+    </section>
     <div id="view"></div>
   </main>
 </div>
@@ -141,7 +149,7 @@ const T=[null,
  cours:`<p>Tu maîtrises maintenant les trois langages du numérique. Voici ce que tu dois savoir faire avant d'aborder la <b>conversion analogique-numérique</b> :</p>
  <div class="box"><b class="t">Compétences visées</b>✔ Convertir entre binaire, décimal et hexadécimal sur 8 bits<br>✔ Déterminer le nombre de bits nécessaires et la valeur maximale<br>✔ Calculer un quantum, un code et la tension correspondante</div>
  <div class="real"><b class="t">Prochain chapitre</b>Échantillonnage, quantification et codage : tu réutiliseras 2<sup>n</sup>, q = V<sub>ref</sub> ÷ 2<sup>n</sup> et la lecture des codes en binaire et en hexadécimal.</div>
- <p class="note">L'évaluation finale comporte 10 questions mélangeant tout le parcours. Elle est notée sur 20, une seule tentative.</p>`}];
+ <p class="note">L'évaluation de classe comporte 20 questions, réparties en 5 étapes de 4 questions. Le professeur débloque chaque étape pour toute la classe ; les questions s’enchaînent ensuite automatiquement.</p>`}]
 
 /* ---- composants interactifs ---- */
 function mkByte(el,cb,q){let v=0;el.innerHTML=`<div class="bits${q?' q':''}">${[7,6,5,4,3,2,1,0].map(i=>`<button class="bit" data-i="${i}" aria-pressed="false" aria-label="Bit ${i}"><small>2<sup>${i}</sup></small><span class="v">0</span><small>${2**i}</small></button>`).join('')}</div>`;
@@ -197,27 +205,39 @@ const GEN={
  ()=>{const T=R(15,38);return X(`Un capteur LM35 délivre 10 mV par °C. À ${T} °C, un CAN 10 bits avec V_ref = 5 V donne quel code (partie entière) ?`,'num',Math.floor(T*1024/500),'Tension = T × 0,01 V, puis code = V_in × 1024 ÷ 5.',`V_in = ${fr(T/100)} V, code = ${fr(T/100)} × 1024 ÷ 5 = ${fr(T*1024/500)} → ${Math.floor(T*1024/500)}.`)}]};
 const chk=(x,v)=>{v=String(v).trim();if(x.kind==='qcm')return v===x.a;if(x.kind==='bin')return v.replace(/[\s_]/g,'').replace(/^0b/i,'')===x.a;
  if(x.kind==='hex')return v.replace(/\s/g,'').replace(/^(0x|#)/i,'').toUpperCase()===x.a;const n=Number(v.replace(/\s/g,'').replace(',','.'));return v!==''&&!isNaN(n)&&Math.abs(n-x.a)<=x.tol+1e-9};
-let hintUsed=false,answered=false;
-function nextEx(){const g=GEN[cur];let i;do i=R(0,g.length-1);while(i===lastG&&g.length>1);lastG=i;EX=g[i]();hintUsed=false;answered=false;renderEx()}
+let hintUsed=false,answered=false,hintRequests=0,practiceId='';
+async function nextEx(){answered=false;hintUsed=false;hintRequests=0;$('#exo').innerHTML='<p class="note">Préparation d’un exercice…</p>';
+ try{const r=await call('nouvelExercice',ME.token,cur);if(r.erreur)throw new Error(r.erreur);
+  practiceId=r.id;EX={q:r.q,kind:r.t,o:r.o};ME.etapes.exo[cur]=r.stats;ME.etapes.exoVerifie=ME.etapes.exoVerifie||{};ME.etapes.exoVerifie[cur]=r.validees;renderEx()}
+ catch(err){$('#exo').innerHTML=`<p class="bad">${esc(err.message||'Impossible de charger cet exercice.')}</p>`}}
 function renderEx(){const e=exo(cur),box=$('#exo');if(!box)return;
  $('#exPg').style.width=Math.min(100,e.ok/SEUIL()*100)+'%';$('#exTx').textContent=e.ok>=SEUIL()?'Entraînement validé ✔ : le contrôle est débloqué. Tu peux continuer à t\'entraîner.':e.ok+' / '+SEUIL()+' bonnes réponses pour débloquer le contrôle';renderCtl();
  const x=EX,qs=x.kind==='qcm'?[...x.o].sort(()=>Math.random()-.5):null;
  box.innerHTML=`<p class="q">${esc(x.q)}</p>`+(qs?`<div class="opts">${qs.map(o=>`<button data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:`<div class="row"><input class="ans" id="exIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="${x.kind==='bin'?'ex. 01101001':x.kind==='hex'?'ex. 3F':'ta réponse'}"><button class="go" id="exOk">Valider</button></div>`)+
  `<div class="row"><button id="exHint">Indice</button><button id="exNext" hidden>Question suivante</button></div><div id="exFb" aria-live="polite"></div>`;
- const send=v=>{if(answered)return;answered=true;const ok=chk(x,v);ok?e.ok++:e.ko++;if(hintUsed)e.h++;
-  $('#exFb').innerHTML=`<div class="fb ${ok?'ok':'ko'}">${ok?'✔ Bonne réponse !':'✘ Pas tout à fait. Réponse attendue : '+esc(x.kind==='num'?fr(x.a):x.a)}<span>${esc(x.e)}</span></div>`;
-  $('#exNext').hidden=false;$('#exNext').focus();box.querySelectorAll('button[data-o],#exOk').forEach(b=>b.disabled=true);
-  $('#exPg').style.width=Math.min(100,e.ok/SEUIL()*100)+'%';$('#exTx').textContent=e.ok>=SEUIL()?'Entraînement validé ✔ : le contrôle est débloqué. Tu peux continuer à t\'entraîner.':e.ok+' / '+SEUIL()+' bonnes réponses pour débloquer le contrôle';renderCtl();
-  call('progression',ME.id,cur,e).catch(()=>{})};
+ const send=async v=>{if(answered)return;answered=true;$('#exFb').textContent='Correction côté serveur…';box.querySelectorAll('button[data-o],#exOk,#exHint').forEach(b=>b.disabled=true);
+  try{const r=await call('repondreExercice',ME.token,cur,practiceId,v);if(r.erreur)throw new Error(r.erreur);
+   const ok=r.ok;e.ok=r.stats.ok;e.ko=r.stats.ko;e.h=r.stats.h;ME.etapes.exoVerifie[cur]=r.validees;
+   $('#exFb').innerHTML=`<div class="fb ${ok?'ok':'ko'}">${ok?'✔ Bonne réponse !':'✘ Pas tout à fait. Réponse attendue : '+esc(x.kind==='num'?fr(r.juste):r.juste)}<span>${esc(r.explication)}</span></div>`;
+   $('#exNext').hidden=false;$('#exNext').focus();
+   $('#exPg').style.width=Math.min(100,e.ok/SEUIL()*100)+'%';$('#exTx').textContent=e.ok>=SEUIL()?'Entraînement validé ✔ : le contrôle est débloqué. Tu peux continuer à t\'entraîner.':e.ok+' / '+SEUIL()+' bonnes réponses pour débloquer le contrôle';renderCtl()
+  }catch(err){answered=false;box.querySelectorAll('button[data-o],#exOk,#exHint').forEach(b=>b.disabled=false);$('#exFb').innerHTML=`<div class="fb ko">${esc(err.message||'Correction indisponible.')}</div>`}};
  box.querySelectorAll('button[data-o]').forEach(b=>b.onclick=()=>send(b.dataset.o));
  if(!qs){$('#exOk').onclick=()=>send($('#exIn').value);$('#exIn').onkeydown=ev=>{if(ev.key==='Enter')send($('#exIn').value)};$('#exIn').focus({preventScroll:true})}
- $('#exHint').onclick=()=>{hintUsed=true;$('#exFb').innerHTML=`<div class="fb" style="background:var(--acs)">💡 ${esc(x.hint)}</div>`};$('#exNext').onclick=nextEx}
+ $('#exHint').onclick=async()=>{const b=$('#exHint');b.disabled=true;b.textContent='Recherche d’un indice…';
+  try{const r=await call('indice',ME.token,practiceId);if(r.erreur)throw new Error(r.erreur);hintRequests=r.niveau;hintUsed=true;
+   $('#exFb').innerHTML=`<div class="fb" style="background:var(--acs)">💡 ${esc(r.indice)}</div>`;
+   b.textContent=hintRequests===1?'Indice suivant (explication détaillée)':'Redemander un indice';
+  }catch(err){$('#exFb').innerHTML=`<div class="fb ko">${esc(err.message||'Indice indisponible.')}</div>`;b.textContent='Réessayer'}
+  finally{b.disabled=answered}};
+ $('#exNext').onclick=nextEx}
 
 /* ---- rendu ---- */
 function renderRail(){$('#rail').innerHTML=[1,2,3,4,5].map(k=>{const n=ME.etapes.notes[k],o=open_(k);
  return `<button class="stp ${done(k)?'done':o?'':'lock'} ${k===cur?'sel':''}" data-k="${k}"><span class="nb">${k}</span><span class="nm">${T[k].t}</span><span class="st">${done(k)?'✔ Validée · '+(n?n.bon+'/'+n.n:''):o?'Ouverte':'🔒 Verrouillée'}</span></button>`}).join('')}
 $('#rail').onclick=e=>{const b=e.target.closest('.stp');if(b){cur=+b.dataset.k;renderAll()}};
-function renderCtl(){const c=$('#ctl');if(!c)return;const k=cur,e=exo(k),ready=ME.libre||k===5||e.ok>=SEUIL();
+function renderCtl(){const c=$('#ctl');if(!c)return;const k=cur,e=exo(k),ready=ME.libre||k===5||(Number(ME.etapes.exoVerifie&&ME.etapes.exoVerifie[k])||0)>=SEUIL();
+ if(k===5&&!done(k)){c.innerHTML='<p class="note">Cette étape correspond à la dernière partie de l’évaluation de classe (4 questions sur 20), accessible dans le panneau dédié après déblocage par le professeur.</p>';return}
  if(done(k)){c.innerHTML=`<p><b class="ok" style="color:var(--ok)">Étape validée.</b> Score : ${ME.etapes.notes[k]?ME.etapes.notes[k].bon+' / '+ME.etapes.notes[k].n:''} (note de ${ME.etapes.notes[k]?String(ME.etapes.notes[k].note).replace('.',','):'–'} / 20).</p><button id="ctlRev">Revoir la correction</button>`;$('#ctlRev').onclick=()=>review(k)}
  else{c.innerHTML=`<p class="note">${k===5?'Une seule tentative. Reste sur cette page jusqu\'à la fin : si tu la quittes, le professeur le verra.':'Questions personnelles (nombres différents pour chaque élève), une seule tentative, correction détaillée après l\'envoi. Reste sur cette page : si tu la quittes, le professeur le verra.'}</p><button class="go" id="ctlGo" ${ready&&online?'':'disabled'}>${k===5?'Commencer l\'évaluation finale':'Passer le contrôle de l\'étape '+k}</button>${!online?'<p class="note">Aperçu hors connexion : le contrôle fonctionne uniquement depuis l\'application web.</p>':''}`;$('#ctlGo').onclick=()=>openQuiz(k)}}
 function renderAll(){renderRail();const k=cur,t=T[k];
@@ -225,12 +245,12 @@ function renderAll(){renderRail();const k=cur,t=T[k];
  $('#view').innerHTML=`<div class="panel"><p class="k">Étape ${k} sur 5 · ${t.s}</p><h2>${t.t}</h2>
  <div class="sec"><span class="n">1</span><h3>${k===5?'Bilan':'Cours interactif'}</h3></div>${t.cours}</div>
  ${k<5?`<div class="panel"><div class="sec"><span class="n">2</span><h3>Entraînement autocorrectif</h3></div><div class="pg" aria-hidden="true"><i id="exPg"></i></div><p class="note" id="exTx"></p><div class="ex" id="exo"></div></div>`:''}
- <div class="panel"><div class="sec"><span class="n">${k<5?3:2}</span><h3>${k===5?'Évaluation finale (10 questions, /20)':'Contrôle noté (/20)'}</h3></div><div id="ctl"></div></div>`;
+ <div class="panel"> <div class="sec"><span class="n">${k<5?3:2}</span><h3>${k===5?'Évaluation de classe · étape 5/5':'Contrôle noté (/20)'}</h3></div><div id="ctl"></div></div>`;
  if(W[k])W[k]();if(k<5){nextEx()}renderCtl()}
 
 /* ---- contrôle noté ---- */
 async function openQuiz(k){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Chargement…</p>';ov.classList.add('on');quizK=k;quizSent=true;
- try{const r=await call('quiz',ME.id,k);if(r.erreur)throw new Error(r.erreur);quizSent=false;
+ try{const r=await call('quiz',ME.token,k);if(r.erreur)throw new Error(r.erreur);quizSent=false;
   box.innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">${k===5?'Évaluation finale':'Contrôle'}</h2><p class="note">Réponds à toutes les questions puis envoie. Les réponses sont définitives. Pour les nombres décimaux, la virgule ou le point sont acceptés ; en binaire, écris les bits sans espace.</p>
   <form class="quiz" id="qf">${r.questions.map(q=>`<fieldset><legend>${q.i+1}. ${esc(q.q)}</legend>${q.t==='qcm'?q.o.map(o=>`<label><input type="radio" name="q${q.i}" value="${esc(o)}">${esc(o)}</label>`).join(''):`<input class="ans" name="q${q.i}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Réponse" placeholder="${q.t==='bin'?'bits':q.t==='hex'?'hexa':'nombre'}">`}</fieldset>`).join('')}
   <p class="row"><button class="go" type="submit" id="qs">Envoyer mes réponses</button><button type="button" id="qc">Plus tard</button></p><p class="msg" id="qm"></p></form>`;
@@ -238,25 +258,79 @@ async function openQuiz(k){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Cha
   $('#qf').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,ans=r.questions.map(q=>{const el=f.elements['q'+q.i];return el?(el.value||'').trim():''});
    if(ans.some(a=>a==='')&&!confirm('Certaines questions sont vides : elles compteront comme fausses. Envoyer quand même ?'))return;
    $('#qs').disabled=true;$('#qm').textContent='Envoi…';
-   try{const v=await call('validerEtape',ME.id,k,ans);if(v.erreur)throw new Error(v.erreur);quizSent=true;ME.etapes.done=v.done;ME.etapes.notes[k]={note:v.note,bon:v.bon,n:v.n};await review(k);renderAll()}
+   try{const v=await call('validerEtape',ME.token,k,ans);if(v.erreur)throw new Error(v.erreur);quizSent=true;ME.etapes.done=v.done;ME.etapes.notes[k]={note:v.note,bon:v.bon,n:v.n};await review(k);renderAll()}
    catch(err){$('#qs').disabled=false;$('#qm').textContent=err.message||'Envoi impossible, réessaie.'}}}
- catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="qc">Fermer</button>`;$('#qc').onclick=()=>ov.classList.remove('on')}}
-async function review(k){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Chargement de la correction…</p>';ov.classList.add('on');
- try{const r=await call('correction',ME.id,k);if(r.erreur)throw new Error(r.erreur);
+ catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="quizCloseError">Fermer</button>`;$('#quizCloseError').onclick=()=>ov.classList.remove('on')}}
+let evalQuestionIndex=0,evalStage=0,evalPoll=null,evalSubmitting=false,evalClosed=false;
+function evaluationWait(message){const close=evalQuestionIndex===0?'<p><button id="evalClose">Retour au cours</button></p>':'';$('#ovb').innerHTML=`<p class="note">Évaluation de classe${evalStage?' · étape '+evalStage:''}</p><h2 style="font-size:26px;margin:6px 0">En attente du professeur</h2><p>${esc(message||'L’étape suivante restera verrouillée jusqu’à son autorisation.')}</p>${close}`;
+ if(evalQuestionIndex===0&&$('#evalClose'))$('#evalClose').onclick=()=>{clearInterval(evalPoll);evalPoll=null;$('#ov').classList.remove('on')}}
+function evaluationForm(r){
+ const box=$('#ovb'),answer=r.t==='qcm'
+  ?`<div class="opts">${r.o.map(o=>`<label><input type="radio" name="evalAnswer" value="${esc(o)}">${esc(o)}</label>`).join('')}</div>`
+  :`<input class="ans" name="evalAnswer" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="${r.t==='bin'?'bits':r.t==='hex'?'hexa':'nombre'}">`;
+ box.innerHTML=`<div class="warn stk"><b>Évaluation en cours.</b> Quitter cette page ou changer d’onglet mettra un zéro à la question affichée.</div>
+  <p class="note">Évaluation de classe · Étape ${r.etape} · Question ${r.question} / ${r.total}</p><h2 style="font-size:24px;margin:6px 0">${esc(r.q)}</h2>
+  <form class="quiz" id="evalForm">${answer}<p class="row"><button class="go" type="submit" id="evalSend">Enregistrer ma réponse</button></p><p class="msg" id="evalMsg" aria-live="polite"></p></form>`;
+ evalStage=r.etape;evalQuestionIndex=r.question;evalClosed=false;evalSubmitting=false;
+ $('#evalForm').onsubmit=async ev=>{ev.preventDefault();if(evalSubmitting)return;
+  const field=$('#evalForm').elements.evalAnswer,value=field.type==='radio'?($('#evalForm').querySelector('input:checked')||{}).value:field.value;
+  if(!value){$('#evalMsg').textContent='Saisis une réponse avant de continuer.';return}
+  evalSubmitting=true;$('#evalSend').disabled=true;$('#evalMsg').textContent='Enregistrement côté serveur…';
+  try{const saved=await call('enregistrerReponseEvaluation',ME.token,r.question,value);if(saved.erreur)throw new Error(saved.erreur);
+   if(saved.etapeTerminee){evalQuestionIndex=0;clearInterval(evalPoll);evalPoll=null;await review(saved.etape,'evaluation')}
+   else await pollEvaluation();
+  }catch(err){evalSubmitting=false;$('#evalSend').disabled=false;$('#evalMsg').textContent=err.message||'Enregistrement impossible.'}
+ };
+}
+async function pollEvaluation(){
+ try{
+  const r=await call('evaluationQuestion',ME.token);
+  if(r.erreur)throw new Error(r.erreur);
+  if(r.terminee){clearInterval(evalPoll);evalPoll=null;evalQuestionIndex=0;evalStage=r.etape;await review(r.etape,'evaluation');renderAll();return}
+  if(r.active){
+   if(evalStage!==r.etape)$('#ov').classList.add('on');
+   $('#evalStatus').textContent='Étape '+r.etape+' · question '+r.question+' / '+r.total+' ouverte pour la classe.';
+   if(evalStage!==r.etape||evalQuestionIndex!==r.question||!$('#evalForm'))evaluationForm(r);
+  }else{
+   evalQuestionIndex=0;evalStage=r.etape||evalStage;$('#evalStatus').textContent=r.etape?'Étape '+r.etape+' · attente de la classe ou du professeur.':'En attente de l’ouverture par le professeur.';
+   if($('#ov').classList.contains('on'))evaluationWait(r.etapeTerminee?'Étape '+r.etape+' terminée. La classe attend le déblocage de l’étape suivante.':'Le professeur n’a pas encore ouvert une étape.');
+  }
+ }catch(err){if($('#ov').classList.contains('on'))evaluationWait(err.message||'Connexion au serveur interrompue. Réessaie dans quelques secondes.')}
+}
+async function openEvaluation(){
+ $('#ov').classList.add('on');evalQuestionIndex=0;evaluationWait('Vérification des droits et de l’étape actuellement débloquée.');
+ await pollEvaluation();if(!evalPoll&&$('#ov').classList.contains('on'))evalPoll=setInterval(pollEvaluation,3000);
+}
+$('#evalStart').onclick=openEvaluation;
+async function review(k,mode){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Chargement de la correction…</p>';ov.classList.add('on');
+ try{const r=await call('correction',ME.token,k,mode);if(r.erreur)throw new Error(r.erreur);
   box.innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">Correction · ${r.bon} / ${r.n}</h2><p class="note">Note : ${String(r.note).replace('.',',')} / 20. Lis chaque explication : elle te servira pour la suite.</p>
   <ol class="rv">${r.items.map(x=>`<li class="${x.ok?'y':'n'}"><b>${esc(x.q)}</b><br>Ta réponse : ${esc(x.rep||'(vide)')} ${x.ok?'✔':'✘ — attendu : <b>'+esc(x.juste)+'</b>'}<br><span class="note">${esc(x.expl)}</span></li>`).join('')}</ol><p><button class="go" id="rc">Continuer</button></p>`;
-  $('#rc').onclick=()=>{ov.classList.remove('on');if(cur<5&&done(cur)){cur++}renderAll();window.scrollTo(0,0)}}
- catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="qc">Fermer</button>`;$('#qc').onclick=()=>ov.classList.remove('on')}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!quizSent&&$('#ov').classList.contains('on')){quizSent=false;call('sortie',ME.id,quizK).catch(()=>{})}});
+  $('#rc').onclick=()=>{ov.classList.remove('on');if(!mode&&cur<5&&done(cur)){cur++}
+   if(mode==='evaluation'&&k<5&&!evalPoll)evalPoll=setInterval(pollEvaluation,3000);
+   renderAll();window.scrollTo(0,0)}}
+ catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="evalCloseError">Fermer</button>`;$('#evalCloseError').onclick=()=>ov.classList.remove('on')}}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden)return;
+ if(evalQuestionIndex&&!evalSubmitting&&!evalClosed){evalClosed=true;const index=evalQuestionIndex;
+  $('#ovb').innerHTML='<div class="warn"><b>Page quittée.</b> La question en cours est notée 0 ; les autres restent inchangées.</div>';
+  call('signalerSortieEvaluation',ME.token,index).then(pollEvaluation).catch(()=>{})}
+ if(!quizSent&&$('#ov').classList.contains('on'))call('sortie',ME.token,quizK).catch(()=>{})
+});
+window.addEventListener('pagehide',()=>{if(evalQuestionIndex&&!evalSubmitting&&!evalClosed)call('signalerSortieEvaluation',ME.token,evalQuestionIndex).catch(()=>{})});
 
 /* ---- connexion ---- */
-async function enter(){const nom=$('#fNom').value,pre=$('#fPre').value,cla=$('#fCla').value,code=$('#fCode').value;$('#lmsg').textContent='Connexion…';
- try{let r;if(online){r=await call('connexion',nom,pre,cla,code);if(r.erreur)throw new Error(r.erreur)}
-  else r={id:'demo',nom:nom||'Aperçu',prenom:pre||'Élève',classe:cla||'1STI2D',etapes:{done:{},exo:{},notes:{}},libre:true,seuil:5};
-  ME=r;ME.etapes.exo=ME.etapes.exo||{};ME.etapes.notes=ME.etapes.notes||{};cur=1;for(let k=1;k<=5;k++)if(!done(k)&&open_(k)){cur=k;break}
-  $('#loginBox').hidden=true;$('#app').hidden=false;$('#hello').textContent='Bonjour '+ME.prenom+' !';$('#modeNote').textContent=online?'':'(aperçu hors connexion : la progression n\'est pas enregistrée)';renderAll()}
+async function enter(){const identifiant=$('#fId').value,motDePasse=$('#fPass').value;$('#lmsg').textContent='Connexion…';
+ try{let r;if(online){r=await call('connexion',identifiant,motDePasse);if(r.erreur)throw new Error(r.erreur)}
+  else throw new Error('Connexion au serveur indisponible.');
+  ME=r;ME.etapes.exo=ME.etapes.exo||{};ME.etapes.exoVerifie=ME.etapes.exoVerifie||{};ME.etapes.notes=ME.etapes.notes||{};cur=1;for(let k=1;k<=5;k++)if(!done(k)&&open_(k)){cur=k;break}
+  $('#loginBox').hidden=true;$('#app').hidden=false;$('#hello').textContent='Bonjour '+ME.prenom+' !';$('#modeNote').textContent=ME.classe;renderAll()}
  catch(e){$('#lmsg').textContent=e.message==='hors ligne'?'Serveur indisponible.':e.message}}
 $('#goBtn').onclick=enter;document.querySelectorAll('.login input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')enter()}));
+$('#changePass').onclick=async()=>{const msg=$('#passMsg');msg.textContent='Mise à jour…';
+ try{const r=await call('changerMotDePasse',ME.token,$('#oldPass').value,$('#newPass').value);if(r.erreur)throw new Error(r.erreur);
+  $('#oldPass').value='';$('#newPass').value='';msg.textContent='Mot de passe modifié.'}
+ catch(e){msg.textContent=e.message||'Modification impossible.'}};
 }
 </script>
 </body>
