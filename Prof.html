@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Binaire · Tableau de bord</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Black&family=JetBrains+Mono:wght@500;800&display=swap">
+<style>
+/* VOICE : poste de contrôle de la classe, lisible de loin
+   IDEA : le tableau de bord d'un banc de mesure, une ligne par élève
+   COLOUR/TYPE : bleu nuit, cyan, notes en vert / ambre / rouge ; Archivo Black */
+:root{--bg:#eef2f6;--paper:#fff;--ink:#0f1b2d;--mut:#55627a;--line:#d5dce6;--acc:#0a7d8c;--ok:#12804a;--warn:#b26b00;--bad:#c8321f;--sh:0 1px 2px rgba(15,27,45,.06),0 10px 28px -14px rgba(15,27,45,.22)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif}
+h1,h2{font-family:"Archivo Black",Archivo,sans-serif;font-weight:400;margin:0;line-height:1.1}
+button,select,input{font:600 15px Archivo,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:8px 14px}
+button{cursor:pointer}button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.top{position:sticky;top:0;z-index:20;background:var(--ink);color:#e8edf5;padding:14px max(4vw,16px);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:4px solid var(--acc)}
+.top h1{font-size:clamp(20px,3vw,30px)}.top .k{color:#7fe0ea;font-weight:600;font-size:14px;margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ctl button,.ctl select{background:transparent;color:#e8edf5;border-color:#e8edf588}.ctl option{color:#000}
+.wrap{padding:20px max(4vw,16px);max-width:1400px;margin:0 auto}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.kpi div{background:var(--paper);border-radius:14px;padding:12px 14px;box-shadow:var(--sh);border:1px solid var(--line);border-left:4px solid var(--acc)}
+.kpi b{display:block;font:400 clamp(26px,3.4vw,40px) "Archivo Black";line-height:1}.kpi span{font-size:14px;color:var(--mut)}
+@media(max-width:760px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs button{border-radius:999px;border-width:1px}.tabs button[aria-selected=true]{background:var(--ink);color:#fff}
+.scroll{overflow-x:auto;background:var(--paper);border-radius:14px;border:1px solid var(--line);box-shadow:var(--sh)}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font-size:13px;color:var(--mut);padding:10px;border-bottom:2px solid var(--line);white-space:nowrap;position:sticky;top:0;background:#faf9f6}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}tbody tr:nth-child(even){background:#faf9f6}tbody tr:hover{background:#eef6f7}
+th.c,td.c{text-align:center}.who b{display:block}.who span,.small{font-size:13px;color:var(--mut)}
+.nt{display:inline-block;min-width:54px;text-align:center;font-weight:800;border-radius:8px;padding:3px 8px}
+.n-hi{background:#e2f2ea;color:#0d6b3c}.n-mid{background:#fbecd4;color:#8a5200}.n-lo{background:#fbe1dc;color:#b2261a}.n-no{color:var(--mut);font-weight:600}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}.t-run{background:#e2f2ea;color:var(--ok)}.t-idle{background:#fbecd4;color:var(--warn)}.t-new{background:#e4e1da;color:var(--mut)}.t-fin{background:var(--ink);color:#fff}
+td button{min-height:34px;padding:3px 10px;font-size:13px;background:transparent;border-width:1px;border-color:var(--line);color:var(--mut)}td button:hover{border-color:var(--bad);color:var(--bad)}
+.login{max-width:420px;margin:12vh auto;background:var(--paper);border-radius:18px;padding:26px;border:1px solid var(--line);border-top:4px solid var(--acc);display:grid;gap:12px;box-shadow:var(--sh)}
+.msg{color:var(--bad);font-weight:600;min-height:1.4em;margin:0}
+.an{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:12px;box-shadow:var(--sh)}.an h2{font-size:19px;margin-bottom:8px}
+.ar{display:grid;grid-template-columns:minmax(120px,220px) 1fr 56px;gap:10px;align-items:center;margin:4px 0;font-size:14px}.ar i{display:block;height:12px;border-radius:6px;background:var(--line);overflow:hidden}.ar i b{display:block;height:100%}
+body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj .hide-proj{display:none}body.proj .top{position:static}
+@media print{.top .ctl,.tabs,.act,.hide-proj{display:none!important}.top{position:static}}
+</style>
+</head>
+<body>
+<div class="login" id="loginBox">
+  <h1>Tableau de bord</h1>
+  <p style="margin:0">Binaire, décimal, hexadécimal · suivi des élèves en direct</p><p class="small" style="margin:0">Fethi KHLIFI · Professeur de sciences de l'ingénieur</p>
+  <label style="font-weight:600;display:grid;gap:4px">Mot de passe professeur<input type="password" id="pwd" autocomplete="current-password"></label>
+  <button class="go" id="enter">Ouvrir le tableau de bord</button><p class="msg" id="lmsg" aria-live="polite"></p>
+</div>
+<div id="app" hidden>
+  <header class="top">
+    <div><p class="k" id="sub">Code de séance : …</p><h1>Suivi de la classe</h1></div>
+    <div class="ctl">
+      <select id="cls" aria-label="Filtrer par classe"><option value="">Toutes les classes</option></select>
+      <button id="open" class="hide-proj">Fermer le cours</button>
+      <button id="libre" class="hide-proj">Étapes : verrouillées</button>
+      <button id="proj">Mode projection</button>
+      <span class="small" id="upd" style="color:#b8c4d8"></span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="kpi">
+      <div><b id="kCon">0</b><span>élèves connectés</span></div>
+      <div><b id="kRun">0</b><span>actifs (moins de 2 min)</span></div>
+      <div><b id="kVal">0</b><span>étapes validées en moyenne</span></div>
+      <div><b id="kAvg">–</b><span>moyenne de la classe /20</span></div>
+    </div>
+    <div class="tabs hide-proj" role="tablist"><button role="tab" aria-selected="true" data-tab="suivi">Suivi et notes</button><button role="tab" aria-selected="false" data-tab="analyse">Analyse par question</button></div>
+    <div id="vSuivi">
+      <div class="scroll"><table><thead><tr><th>Élève</th><th class="c">Étape 1</th><th class="c">Étape 2</th><th class="c">Étape 3</th><th class="c">Étape 4</th><th class="c">Éval. finale</th><th class="c">Moyenne /20</th><th class="c" title="Exercices réussis / ratés / indices">Entraînement</th><th>Où en est-il ?</th><th class="act">Action</th></tr></thead><tbody id="tb"><tr><td colspan="10">Chargement…</td></tr></tbody></table></div>
+      <p class="hide-proj" style="margin-top:12px"><button id="copyE">Copier le tableau (Pronote ou tableur)</button></p>
+      <p class="small hide-proj">Note de chaque étape sur 20 = (bonnes réponses ÷ nombre de questions) × 20. La moyenne compte l'évaluation finale deux fois. Entraînement : exercices réussis / ratés / indices. ⚠ = page quittée pendant un contrôle. Survolez une note pour voir le détail et la durée. « Actif » = action il y a moins de 2 minutes.</p>
+    </div>
+    <div id="vAn" hidden></div>
+  </main>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=v=>String(Math.round(v*10)/10).replace('.',','),call=(fn,...a)=>new Promise((ok,ko)=>google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
+const NOMS={1:'Étape 1 · Bits et numération',2:'Étape 2 · Binaire ↔ décimal',3:'Étape 3 · Hexadécimal',4:'Étape 4 · Capacité et CAN',5:'Évaluation finale'};
+let pwd='',data=null,timer=null,pending=null,txt='';
+try{pwd=sessionStorage.getItem('bin-pwd')||''}catch(e){}
+const lvl=n=>n==null?'n-no':n>=14?'n-hi':n>=10?'n-mid':'n-lo',dur=s=>s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s';
+async function load(){try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);data=r;render();$('#upd').textContent='Mis à jour à '+new Date().toLocaleTimeString('fr-FR')}
+ catch(e){$('#upd').textContent='Connexion perdue, nouvel essai…';if(/Mot de passe/.test(e.message||'')){clearInterval(timer);$('#app').hidden=true;$('#loginBox').hidden=false;$('#lmsg').textContent=e.message}}}
+function render(){if(!data)return;const now=data.now+(Date.now()-(window.t0||Date.now())),sel=$('#cls'),c=sel.value,classes=[...new Set(data.rows.map(r=>r.classe))].sort();
+ if(sel.options.length-1!==classes.length){sel.innerHTML='<option value="">Toutes les classes</option>'+classes.map(k=>`<option>${esc(k)}</option>`).join('');sel.value=c}
+ $('#sub').textContent='Code de séance : '+data.code+(data.ouvert?' · cours ouvert':' · cours fermé')+' · seuil d\'entraînement : '+data.seuil;$('#open').textContent=data.ouvert?'Fermer le cours':'Ouvrir le cours';$('#libre').textContent=data.libres?'Étapes : toutes ouvertes':'Étapes : verrouillées';
+ const rows=data.rows.filter(r=>!sel.value||r.classe===sel.value).sort((a,b)=>(a.classe+a.nom+a.prenom).localeCompare(b.classe+b.nom+b.prenom,'fr'));
+ const act=r=>now-r.der<=120000,nb=r=>[1,2,3,4,5].filter(k=>r.et[k]).length,ms=rows.filter(r=>r.moy!=null);
+ $('#kCon').textContent=rows.length;$('#kRun').textContent=rows.filter(act).length;$('#kVal').textContent=rows.length?nf(rows.reduce((s,r)=>s+nb(r),0)/rows.length):'0';$('#kAvg').textContent=ms.length?nf(ms.reduce((s,r)=>s+r.moy,0)/ms.length):'–';
+ const lines=[];
+ $('#tb').innerHTML=rows.length?rows.map(r=>{const cur=[1,2,3,4,5].find(k=>!r.et[k]);
+  const cells=[1,2,3,4,5].map(k=>{const x=r.et[k];if(!x)return `<td class="c"><span class="nt n-no">${k===cur?'en cours':'—'}</span></td>`;
+   return `<td class="c"><span class="nt ${lvl(x.note)}" title="${x.bon}/${x.n} juste(s) · durée ${dur(x.sec)} · ${new Date(x.date).toLocaleDateString('fr-FR')}${x.sortie?' · PAGE QUITTÉE '+x.sortie+' fois':''}">${nf(x.note)}</span>${x.sortie?'<span title="Page quittée" style="color:var(--bad)"> ⚠</span>':''}</td>`});
+  const e=[1,2,3,4].reduce((s,k)=>{const x=r.exo[k];return x?[s[0]+x.ok,s[1]+x.ko,s[2]+x.h]:s},[0,0,0]);
+  const lab=!cur?['Terminé','t-fin']:!act(r)?['Inactif','t-idle']:['Actif','t-run'];
+  lines.push([r.classe,r.nom,r.prenom,...[1,2,3,4,5].map(k=>r.et[k]?String(r.et[k].note).replace('.',','):''),r.moy!=null?String(r.moy).replace('.',','):''].join('\t'));
+  return `<tr><td class="who"><b>${esc(r.prenom)} ${esc(r.nom)}</b><span>${esc(r.classe)}</span></td>${cells.join('')}<td class="c"><b>${r.moy!=null?nf(r.moy):'—'}</b></td><td class="c small">${e[0]} / ${e[1]} / ${e[2]}</td>
+  <td><span class="tag ${lab[1]}">${lab[0]}</span> <span class="small">${cur?NOMS[cur].replace(' · ',' ').split(' ').slice(0,2).join(' '):''}</span></td><td class="act"><button data-id="${esc(r.id)}">${pending===r.id?'Confirmer ?':'Réinitialiser'}</button></td></tr>`}).join(''):'<tr><td colspan="10">Aucun élève connecté pour l\'instant. Donnez-leur le lien et le code de séance.</td></tr>';
+ txt='Classe\tNom\tPrénom\tÉtape 1\tÉtape 2\tÉtape 3\tÉtape 4\tÉval finale\tMoyenne /20\n'+lines.join('\n');renderAn(rows)}
+function renderAn(rows){let h='';for(let k=1;k<=5;k++){const ok=rows.filter(r=>r.et[k]);if(!ok.length){h+=`<div class="an"><h2>${NOMS[k]}</h2><p class="small">Aucun élève n'a encore validé cette étape.</p></div>`;continue}
+  const avg=ok.reduce((s,r)=>s+r.et[k].note,0)/ok.length;
+  h+=`<div class="an"><h2>${NOMS[k]} <span class="small">· ${ok.length} élève(s) · moyenne ${nf(avg)} / 20</span></h2>`+data.labels[k].map((l,i)=>{const p=Math.round(ok.reduce((s,r)=>s+(r.et[k].quiz[i]?1:0),0)/ok.length*100),col=p>=70?'var(--ok)':p>=50?'#d99a00':'var(--bad)';
+   return `<div class="ar"><span>Q${i+1} · ${esc(l)}</span><i><b style="width:${p}%;background:${col}"></b></i><b>${p} %</b></div>`}).join('')+'</div>'}
+ $('#vAn').innerHTML=h+'<p class="small">Les questions en rouge (moins de 50 % de réussite) sont à reprendre en classe.</p>'}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));const an=b.dataset.tab==='analyse';$('#vAn').hidden=!an;$('#vSuivi').hidden=an});
+$('#copyE').onclick=async()=>{try{await navigator.clipboard.writeText(txt);$('#copyE').textContent='Copié !'}catch(e){$('#copyE').textContent='Copie impossible ici'}setTimeout(()=>$('#copyE').textContent='Copier le tableau (Pronote ou tableur)',1800)};
+$('#libre').onclick=async()=>{await call('etapesLibres',pwd,!data.libres);load()};
+$('#open').onclick=async()=>{await call('ouvrir',pwd,!data.ouvert);load()};
+$('#cls').onchange=render;
+$('#proj').onclick=()=>{document.body.classList.toggle('proj');$('#proj').textContent=document.body.classList.contains('proj')?'Quitter la projection':'Mode projection'};
+$('#tb').addEventListener('click',async e=>{const b=e.target.closest('button[data-id]');if(!b)return;const id=b.dataset.id;
+ if(pending!==id){pending=id;render();setTimeout(()=>{if(pending===id){pending=null;render()}},6000);return}
+ pending=null;b.disabled=true;b.textContent='…';await call('reinitialiser',pwd,id);load()});
+async function enter(){pwd=$('#pwd').value||pwd;if(!pwd)return;$('#lmsg').textContent='Vérification…';
+ try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);try{sessionStorage.setItem('bin-pwd',pwd)}catch(e){}
+  window.t0=Date.now();$('#loginBox').hidden=true;$('#app').hidden=false;data=r;render();clearInterval(timer);timer=setInterval(()=>{window.t0=Date.now();load()},5000)}
+ catch(e){$('#lmsg').textContent=e.message||'Erreur'}}
+$('#enter').onclick=enter;$('#pwd').addEventListener('keydown',e=>{if(e.key==='Enter')enter()});
+if(pwd)enter();
+}
+</script>
+</body>
+</html>
