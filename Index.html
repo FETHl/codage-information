@@ -64,6 +64,15 @@ table.t{border-collapse:collapse;font:500 14px "JetBrains Mono",monospace}table.
 .quiz label{display:flex;gap:10px;align-items:center;padding:5px 0;cursor:pointer}.quiz label input{width:auto;accent-color:var(--acc)}
 .quiz input.ans{max-width:260px;font:800 18px "JetBrains Mono",monospace}
 ol.rv{padding-left:20px;display:grid;gap:10px}ol.rv li{border-left:5px solid var(--line);padding-left:10px}ol.rv li.y{border-color:var(--ok)}ol.rv li.n{border-color:var(--bad)}
+.hist{margin:18px 0}.hist h3{font-size:19px;margin:0 0 10px}.tl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.tl div{background:var(--bg);border:1px solid var(--line);border-top:4px solid var(--on);border-radius:12px;padding:10px 12px}.tl b.y{font:800 15px "JetBrains Mono",monospace;color:var(--acc);display:block}.tl b.h{display:block;margin:2px 0}.tl span{font-size:14.5px;color:var(--mut)}
+.fun{background:var(--acs);border-radius:12px;padding:12px 16px;margin:12px 0;border:1px dashed var(--acc)}.fun b{color:var(--acc)}.memo{border:2px solid var(--acc);border-radius:12px;padding:12px 16px;margin:14px 0}.memo b.t{color:var(--acc);display:block;margin-bottom:4px}.memo ul{margin:0;padding-left:20px}
+.ex2{background:var(--bg);border-radius:12px;padding:12px 16px;margin:12px 0}.ex2 b.t{display:block;color:var(--acc)}
+.err{background:var(--bads);border-left:5px solid var(--bad);border-radius:10px;padding:12px 16px;margin:12px 0}.err b.t{display:block;color:var(--bad);margin-bottom:2px}
+.check{border:1px dashed var(--acc);border-radius:12px;padding:10px 16px;margin:12px 0}.check summary{cursor:pointer;font-weight:700;color:var(--acc)}.check li{margin:6px 0}
+.dots i.y{background:var(--ok)}.dots i.n{background:var(--bad)}.fb.ia{background:var(--acs);color:var(--ink);border:1px solid var(--acc);margin-top:8px}.fb.ia b{display:block;color:var(--acc);margin-bottom:2px}.fb.ia span{white-space:normal}
+.sti{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:12px 0}.sti div{background:#fff7e0;color:#2b2200;border-left:5px solid var(--on);border-radius:10px;padding:10px 14px}.sti b{display:block;color:#8a5a00}
+@media (prefers-color-scheme:dark){.sti div{background:#2f2810;color:#f6e9bd}.sti b{color:#f2c14e}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -95,8 +104,8 @@ ol.rv{padding-left:20px;display:grid;gap:10px}ol.rv li{border-left:5px solid var
     </details>
     <div class="rail" id="rail"></div>
     <section class="panel" id="classEvaluation">
-      <p class="k">Mode évaluation · piloté par le professeur</p><h2 style="font-size:22px">Évaluation de classe par étape</h2>
-      <p class="note" id="evalStatus">Les questions d’une étape s’enchaînent automatiquement après son ouverture par le professeur.</p>
+      <p class="k">Mode évaluation · piloté par le professeur</p><h2 style="font-size:22px">Évaluation par étape · 20 questions personnelles</h2>
+      <p class="note" id="evalStatus">Le professeur ouvre chaque étape pour ta classe : tu passes les 20 questions de l’étape (une par page), puis tu attends son feu vert pour la suivante. Toute ta classe avance ensemble.</p>
       <button class="go" id="evalStart">Ouvrir l’évaluation</button>
     </section>
     <div id="view"></div>
@@ -206,100 +215,220 @@ const GEN={
 const chk=(x,v)=>{v=String(v).trim();if(x.kind==='qcm')return v===x.a;if(x.kind==='bin')return v.replace(/[\s_]/g,'').replace(/^0b/i,'')===x.a;
  if(x.kind==='hex')return v.replace(/\s/g,'').replace(/^(0x|#)/i,'').toUpperCase()===x.a;const n=Number(v.replace(/\s/g,'').replace(',','.'));return v!==''&&!isNaN(n)&&Math.abs(n-x.a)<=x.tol+1e-9};
 let hintUsed=false,answered=false,hintRequests=0,practiceId='';
-async function nextEx(){answered=false;hintUsed=false;hintRequests=0;$('#exo').innerHTML='<p class="note">Préparation d’un exercice…</p>';
+
+/* ---- compléments : histoire, méthodes pas à pas, mémos ---- */
+T[1].hist=[['≈ 2000 av. J.-C.','Les Babyloniens comptent en base 60','Leur système de position est à l\'origine de nos 60 minutes et de nos 360 degrés. Preuve que la base choisie est une convention humaine.'],
+ ['Les Mayas','Une numération en base 20','Points et barres : un système de position avec le zéro, comme le nôtre, mais en base 20 (les doigts et les orteils).'],
+ ['1703','Leibniz invente l\'arithmétique binaire','Il montre que tout nombre s\'écrit avec 0 et 1 seulement. Il y voit un écho des hexagrammes chinois du Yi King.'],
+ ['1829','Louis Braille : 6 points, 2⁶ = 64 signes','Un code binaire que l\'on lit avec les doigts : chaque point est en relief (1) ou absent (0).'],
+ ['1854','George Boole : l\'algèbre du vrai et du faux','Il fonde la logique à deux valeurs, la base des portes logiques des circuits actuels.'],
+ ['1937 – 1948','Claude Shannon : relais et bit','Il montre que des interrupteurs réalisent la logique de Boole, puis popularise le mot « bit » (binary digit) dans sa théorie de l\'information.']];
+T[1].fun='Avec tes 10 doigts, tu comptes de 0 à 10 en décimal. En binaire, en levant (1) ou en baissant (0) chaque doigt, tu peux compter jusqu\'à <b>1023</b> (2¹⁰ − 1).';
+T[1].memo=['1 octet = 8 bits ; n bits donnent 2ⁿ combinaisons','Valeurs possibles : de 0 à 2ⁿ − 1','Pour N états, cherche le plus petit n tel que 2ⁿ ≥ N','Signal analogique : infinité de valeurs ; signal numérique : nombre fini de valeurs codées en binaire'];
+T[2].cours+=`<div class="ex2"><b class="t">Exemple traité : 178 en binaire (divisions successives)</b>178 ÷ 2 = 89 reste <b>0</b> · 89 ÷ 2 = 44 reste <b>1</b> · 44 ÷ 2 = 22 reste <b>0</b> · 22 ÷ 2 = 11 reste <b>0</b> · 11 ÷ 2 = 5 reste <b>1</b> · 5 ÷ 2 = 2 reste <b>1</b> · 2 ÷ 2 = 1 reste <b>0</b> · 1 ÷ 2 = 0 reste <b>1</b>.<br>On lit les restes de bas en haut : <span class="mono">10110010</span>.</div>
+ <div class="lab"><b>Convertisseur pas à pas : décimal → binaire.</b> Entre un nombre et observe les divisions successives.<div id="w2d"></div></div>`;
+T[2].hist=[['1945','Le rapport EDVAC recommande le binaire','Von Neumann et son équipe choisissent le binaire pour les ordinateurs à programme enregistré : moins de composants, plus de fiabilité. Le célèbre ENIAC, lui, calculait encore en décimal.'],
+ ['1956 – 1964','L\'octet devient un standard','Le mot « byte » est inventé chez IBM. Avec l\'IBM System/360, l\'octet de 8 bits s\'impose pour coder un caractère.'],
+ ['1963','Le code ASCII','7 bits, donc 2⁷ = 128 caractères. La lettre A vaut 1000001₂ = 65. Chaque message que tu envoies est une suite de nombres binaires.']];
+T[2].fun='Écris ton prénom en ASCII : la lettre « A » est le nombre 65, soit 01000001 sur un octet. Un SMS de 160 caractères pèse donc environ 160 octets.';
+T[2].memo=['Poids des bits : 128, 64, 32, 16, 8, 4, 2, 1','Binaire → décimal : on additionne les poids des bits à 1','Décimal → binaire : on retire les poids, ou on divise par 2 et on lit les restes de bas en haut','Décaler d\'un rang vers la gauche multiplie par 2'];
+T[3].cours+=`<div class="ex2"><b class="t">Exemple traité : 182 en hexadécimal (divisions par 16)</b>182 ÷ 16 = 11 reste <b>6</b> · 11 ÷ 16 = 0 reste <b>11 = B</b>. On lit de bas en haut : <span class="mono">B6</span>. Vérification : B6 = 11 × 16 + 6 = 182.</div>
+ <div class="lab"><b>Convertisseur pas à pas : décimal → hexadécimal.</b><div id="w3d"></div></div>`;
+T[3].hist=[['1964','IBM popularise l\'hexadécimal','Avec le System/360, les ingénieurs lisent la mémoire en hexadécimal : 2 chiffres pour un octet au lieu de 8 bits à recopier.'],
+ ['Années 1990','Les couleurs du web','HTML adopte #RRGGBB : 3 octets, soit 256 × 256 × 256 = 16 777 216 couleurs possibles.'],
+ ['Aujourd\'hui','Adresses MAC et IPv6','Une adresse MAC (48 bits) s\'écrit avec 12 chiffres hexadécimaux. Une adresse IPv6 (128 bits) en compte 32.']];
+T[3].fun='Certains « nombres » hexadécimaux se lisent comme des mots : <span class="mono">0xCAFEBABE</span> ouvre tous les fichiers compilés Java, et <span class="mono">0xDEADBEEF</span> sert de repère aux informaticiens pour repérer une mémoire non initialisée.';
+T[3].memo=['1 chiffre hexadécimal = 4 bits ; 1 octet = 2 chiffres','A = 10, B = 11, C = 12, D = 13, E = 14, F = 15','Binaire ↔ hexa : on regroupe par quartets, en partant de la droite','Hexa → décimal : chiffre de gauche × 16 + chiffre de droite'];
+T[4].hist=[['1928','Nyquist : combien de mesures par seconde ?','Harry Nyquist étudie la fréquence à laquelle il faut mesurer un signal : l\'idée de l\'échantillonnage naît pour les télécommunications.'],
+ ['1937','Alec Reeves invente la modulation par impulsions codées','Dans un laboratoire de Paris, l\'ingénieur britannique Alec Reeves propose de transmettre une tension sous forme de nombres binaires : c\'est le principe de tout CAN.'],
+ ['1948 – 1949','Shannon fonde la théorie de l\'information','Il démontre qu\'un signal analogique de bande limitée peut être reconstitué à partir de ses échantillons.'],
+ ['1982','Le disque compact','Musique codée sur 16 bits à 44 100 mesures par seconde : 2¹⁶ = 65 536 niveaux possibles pour chaque mesure.'],
+ ['2005','L\'Arduino','Un CAN 10 bits accessible à tous les élèves et amateurs : un capteur analogique en une ligne de code.']];
+T[4].fun='Un smartphone code chaque couleur de pixel sur 3 octets. Une photo de 12 millions de pixels représente donc 36 millions d\'octets avant compression : tout part d\'une conversion en nombres binaires.';
+T[4].memo=['Nombre de codes : 2ⁿ ; code maximal : 2ⁿ − 1','Quantum : q = Vref ÷ 2ⁿ','Code : N = partie entière de Vin ÷ q','Tension représentée : V ≈ N × q ; erreur de quantification inférieure à q','Un bit de plus divise le quantum par 2'];
+T[5].hist=[['Tout le parcours','Des cailloux au CAN','Numération de position (Babylone), binaire (Leibniz), logique (Boole), bit (Shannon), échantillonnage (Nyquist), modulation par codage (Reeves) : chaque idée du chapitre à venir a une histoire.']];
+T[5].memo=['Convertir entre les bases 2, 10 et 16','Calculer 2ⁿ, 2ⁿ − 1 et le nombre de bits nécessaires','Calculer un quantum et un code de CAN','Prochain chapitre : échantillonnage, quantification, codage'];
+const histo=t=>(t.hist?`<div class="hist"><h3>Un peu d'histoire</h3><div class="tl">${t.hist.map(x=>`<div><b class="y">${x[0]}</b><b class="h">${x[1]}</b><span>${x[2]}</span></div>`).join('')}</div></div>`:'')+(t.fun?`<div class="fun"><b>Le savais-tu ?</b> ${t.fun}</div>`:'')+(t.memo?`<div class="memo"><b class="t">Mémo de l'étape</b><ul>${t.memo.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:'');
+function wDiv(el,base){el.innerHTML=`<label>Nombre décimal (0 à 65535) <input type="number" min="0" max="65535" value="${base==2?178:182}" class="mono" style="max-width:170px"></label><table class="t"></table><p class="out"></p>`;
+ const inp=el.querySelector('input'),tb=el.querySelector('table'),o=el.querySelector('.out');
+ const up=()=>{let n=Math.max(0,Math.min(65535,Math.floor(+inp.value)||0)),m=n,r='<tr><th>division</th><th>quotient</th><th>reste</th></tr>',d='';if(!m){d='0'}
+  while(m>0){const q=Math.floor(m/base),k=m%base;r+=`<tr><td>${m} ÷ ${base}</td><td>${q}</td><td>${h16(k)}${base===16&&k>9?' ('+k+')':''}</td></tr>`;d=h16(k)+d;m=q}
+  tb.innerHTML=r;o.textContent=n+' = '+(base===16?'0x'+d:d+'₂')+'  (restes lus de bas en haut)'};inp.oninput=up;up()}
+W[2]=()=>{w2($('#w2'));wDiv($('#w2d'),2)};W[3]=()=>{w3a($('#w3a'));w3b($('#w3b'));wDiv($('#w3d'),16)};
+
+
+/* ---- cours complémentaires : méthodes détaillées, exemples traités, applications STI2D ---- */
+T[1].plus=`<h3>Pourquoi le binaire en STI2D ?</h3>
+<p>Dans une chaîne d'information, le capteur délivre une grandeur analogique (tension, courant). Pour la traiter, un microcontrôleur, un automate ou un ordinateur doit la transformer en <b>nombre binaire</b> : c'est le rôle du CAN. Tout ce qui est mémorisé, calculé ou transmis par un système numérique (image, son, mesure, commande) est une suite de bits. Maîtriser le binaire, le décimal et l'hexadécimal, c'est savoir lire et écrire dans la « langue » de ces systèmes.</p>
+<table class="t"><tr><th>Étape de la chaîne</th><th>Exemple</th><th>Grandeur</th></tr><tr><td>Capteur</td><td>Sonde de température LM35</td><td>tension analogique</td></tr><tr><td>Conversion (CAN)</td><td>Entrée A0 d'une carte Arduino</td><td>nombre binaire de 10 bits</td></tr><tr><td>Traitement</td><td>Microcontrôleur : comparaison, calcul</td><td>nombres binaires</td></tr><tr><td>Commande</td><td>Relais, LED, moteur</td><td>état 0 ou 1, ou rapport cyclique</td></tr></table>
+<h3>Bit, octet, mot : les unités</h3>
+<div class="box"><b class="t">À retenir</b>1 octet = 8 bits. Les préfixes décimaux comptent par 1000 : 1 ko = 1000 octets. Les préfixes binaires comptent par 1024 = 2<sup>10</sup> : 1 kio = 1024 octets. Un <b>mot</b> est un groupe de bits traité d'un coup : 8, 16 ou 32 bits selon le microcontrôleur.</div>
+<table class="t"><tr><th>n</th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td><td>11</td><td>12</td></tr><tr><th>2<sup>n</sup></th><td>1</td><td>2</td><td>4</td><td>8</td><td>16</td><td>32</td><td>64</td><td>128</td><td>256</td><td>512</td><td>1024</td><td>2048</td><td>4096</td></tr></table>
+<p class="note">Cette table des puissances de 2 est à connaître par cœur : tu la réutiliseras pour les poids des bits et pour le CAN.</p>
+<div class="ex2"><b class="t">Exemple traité 1 : combien de bits pour coder 100 niveaux ?</b>On cherche le plus petit n tel que 2<sup>n</sup> ≥ 100. 2<sup>6</sup> = 64 est trop petit, 2<sup>7</sup> = 128 convient. Il faut donc <b>7 bits</b>.</div>
+<div class="ex2"><b class="t">Exemple traité 2 : un thermostat de −20 °C à +50 °C au dixième de degré</b>Il y a (50 − (−20)) × 10 + 1 = 701 valeurs à distinguer. 2<sup>9</sup> = 512 est insuffisant, 2<sup>10</sup> = 1024 convient : <b>10 bits</b>.</div>
+<h3>Applications STI2D</h3>
+<div class="sti"><div><b>Volets roulants</b>5 entrées à deux états (2 fins de course, 3 boutons) : 5 bits, donc 2<sup>5</sup> = 32 combinaisons d'états à prévoir dans le programme.</div><div><b>Variateur de lumière</b>La commande PWM d'une carte Arduino utilise 8 bits : 256 niveaux de luminosité, de 0 (éteint) à 255 (maximum).</div><div><b>Compteur sur une ligne de production</b>Un compteur de pièces sur 8 bits compte jusqu'à 255, puis repasse à 0 : c'est le dépassement de capacité.</div></div>
+<div class="err"><b class="t">Erreurs fréquentes</b>• Écrire que n bits permettent de compter jusqu'à 2<sup>n</sup> : le plus grand nombre est 2<sup>n</sup> − 1, car on commence à 0.<br>• Confondre « nombre de valeurs » (2<sup>n</sup>) et « valeur maximale » (2<sup>n</sup> − 1).<br>• Oublier que 8 bits = 1 octet, et pas 1 bit.</div>
+<details class="check"><summary>Vérifie-toi (clique pour voir les réponses)</summary><ol><li>Combien de valeurs avec 6 bits ? → 2<sup>6</sup> = 64.</li><li>Valeur maximale sur 6 bits ? → 63.</li><li>Combien de bits pour 300 niveaux ? → 2<sup>8</sup> = 256 < 300 ≤ 512 = 2<sup>9</sup> : 9 bits.</li></ol></details>`;
+T[2].plus=`<h3>Trois méthodes à maîtriser</h3>
+<div class="ex2"><b class="t">Binaire → décimal : 0110 1101</b>Poids : 128 · 64 · 32 · 16 · 8 · 4 · 2 · 1. Les bits à 1 sont ceux de 64, 32, 8, 4 et 1. Somme : 64 + 32 + 8 + 4 + 1 = <b>109</b>.</div>
+<div class="ex2"><b class="t">Décimal → binaire par soustractions : 200</b>200 ≥ 128 : bit à 1, reste 72. 72 ≥ 64 : bit à 1, reste 8. 32 et 16 : non. 8 ≥ 8 : bit à 1, reste 0. 4, 2, 1 : non. Résultat : <span class="mono">1100 1000</span>.</div>
+<div class="ex2"><b class="t">Décimal → binaire par divisions : 45</b>45 ÷ 2 = 22 reste 1 · 22 ÷ 2 = 11 reste 0 · 11 ÷ 2 = 5 reste 1 · 5 ÷ 2 = 2 reste 1 · 2 ÷ 2 = 1 reste 0 · 1 ÷ 2 = 0 reste 1. On lit les restes de bas en haut : <span class="mono">101101</span>, que l'on complète sur 8 bits : <span class="mono">0010 1101</span>.</div>
+<h3>Opérations utiles</h3>
+<div class="box"><b class="t">Addition binaire</b>0 + 0 = 0 · 0 + 1 = 1 · 1 + 1 = 10 (on pose 0 et on retient 1) · 1 + 1 + 1 = 11 (on pose 1 et on retient 1).<br>Exemple : 0110 + 0011 = 1001, soit 6 + 3 = 9.<br><b>Décalage</b> : ajouter un 0 à droite multiplie par 2 ; supprimer le bit de droite divise par 2 (partie entière).</div>
+<h3>Applications STI2D</h3>
+<div class="sti"><div><b>Barre de niveau de batterie</b>Un port de 8 LED affiche la valeur 0b00011111 : 5 LED allumées, soit la valeur 31. Chaque LED correspond à un bit.</div><div><b>Commande PWM</b>analogWrite(9, 128) envoie 128 sur 255 : rapport cyclique ≈ 128 ÷ 255 ≈ 50 %. Un moteur à courant continu tourne alors à mi-vitesse environ.</div><div><b>Octet d'état d'un système</b>Dans beaucoup de produits, un seul octet regroupe 8 indicateurs : par exemple bit 0 = moteur en marche, bit 1 = défaut, bit 2 = porte ouverte. Lire un bit revient à tester un état.</div></div>
+<div class="err"><b class="t">Erreurs fréquentes</b>• Lire les restes des divisions de haut en bas : il faut les lire de bas en haut.<br>• Oublier de compléter l'octet avec des zéros à gauche (00101101 et non 101101 sur 8 bits).<br>• Confondre bit de poids fort (à gauche, poids le plus grand) et bit de poids faible (à droite, poids 1).</div>
+<details class="check"><summary>Vérifie-toi (clique pour voir les réponses)</summary><ol><li>10110 en décimal ? → 16 + 4 + 2 = 22.</li><li>37 en binaire ? → 32 + 4 + 1 = 100101.</li><li>11111111 en décimal ? → 255.</li></ol></details>`;
+T[3].plus=`<h3>Les conversions pas à pas</h3>
+<div class="ex2"><b class="t">Binaire → hexadécimal : 1101 0111</b>On découpe en quartets depuis la droite : 1101 = 13 = D et 0111 = 7. Résultat : <span class="mono">0xD7</span>.</div>
+<div class="ex2"><b class="t">Hexadécimal → binaire et décimal : 0x3A7</b>3 = 0011, A = 1010, 7 = 0111 : <span class="mono">0011 1010 0111</span>. En décimal : 3 × 256 + 10 × 16 + 7 = 768 + 160 + 7 = <b>935</b>.</div>
+<div class="ex2"><b class="t">Décimal → hexadécimal : 1000</b>1000 ÷ 16 = 62 reste 8 · 62 ÷ 16 = 3 reste 14 (E) · 3 ÷ 16 = 0 reste 3. On lit de bas en haut : <span class="mono">0x3E8</span>. Vérification : 3 × 256 + 14 × 16 + 8 = 1000.</div>
+<div class="box"><b class="t">Notations selon le contexte</b>Langage C et Arduino : <span class="mono">0xD7</span> · HTML et CSS : <span class="mono">#D7</span> · assembleur : <span class="mono">$D7</span> ou <span class="mono">D7h</span>. Le poids des rangs est 16<sup>0</sup> = 1, 16<sup>1</sup> = 16, 16<sup>2</sup> = 256, 16<sup>3</sup> = 4096.</div>
+<h3>Applications STI2D</h3>
+<table class="t"><tr><th>Chiffre</th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td></tr><tr><th>Code 7 segments</th><td>3F</td><td>06</td><td>5B</td><td>4F</td><td>66</td><td>6D</td><td>7D</td><td>07</td><td>7F</td><td>6F</td></tr></table>
+<p class="note">Afficheur 7 segments à cathode commune : bit 0 = segment a, …, bit 6 = segment g. Pour afficher 0, on allume a, b, c, d, e, f : 0011 1111 = 0x3F.</p>
+<div class="sti"><div><b>Ruban de LED RGB</b>Une couleur = 3 octets (rouge, vert, bleu). Orange : R = 255, V = 128, B = 0, soit #FF8000. Chaque canal a 256 niveaux : 256 × 256 × 256 = 16 777 216 couleurs.</div><div><b>Réseau d'un bâtiment connecté</b>L'adresse IPv4 192.168.1.10 s'écrit en hexadécimal C0.A8.01.0A (192 = C0, 168 = A8, 1 = 01, 10 = 0A).</div><div><b>Registres d'un microcontrôleur</b>Sur une carte à microcontrôleur AVR, DDRB = 0xFF configure les 8 broches du port B en sorties ; PORTB = 0x0F allume les 4 LED reliées aux broches PB0 à PB3.</div></div>
+<div class="err"><b class="t">Erreurs fréquentes</b>• Oublier qu'un chiffre hexadécimal représente toujours 4 bits : 0x5 s'écrit 0101, pas 101, quand on assemble un octet.<br>• Confondre les lettres A à F (valeurs 10 à 15) avec des variables.<br>• Convertir un nombre hexadécimal comme s'il était décimal (0x10 vaut 16, pas 10).</div>
+<details class="check"><summary>Vérifie-toi (clique pour voir les réponses)</summary><ol><li>0xFF en décimal ? → 15 × 16 + 15 = 255.</li><li>0x1A en décimal ? → 16 + 10 = 26.</li><li>90 en hexadécimal ? → 5 × 16 + 10 = 0x5A.</li></ol></details>`;
+T[4].plus=`<h3>Le principe du CAN en 3 idées</h3>
+<p>Un CAN de <i>n</i> bits partage la plage d'entrée 0 à V<sub>ref</sub> en 2<sup>n</sup> intervalles égaux de largeur <b>q</b> (le quantum). Il renvoie le numéro de l'intervalle dans lequel se trouve la tension d'entrée.</p>
+<div class="box"><b class="t">Formules du cours</b>q = V<sub>ref</sub> ÷ 2<sup>n</sup> · N = partie entière de (V<sub>in</sub> ÷ q) · V<sub>reconstruite</sub> ≈ N × q · erreur de quantification inférieure à q.</div>
+<div class="ex2"><b class="t">Exemple traité 1 : CAN 10 bits, V<sub>ref</sub> = 5 V, V<sub>in</sub> = 3,3 V</b>q = 5 ÷ 1024 ≈ 4,883 mV. N = partie entière de (3,3 × 1024 ÷ 5) = partie entière de 675,84 = <b>675</b>. En binaire : 10 1010 0011 ; en hexadécimal : 0x2A3.</div>
+<div class="ex2"><b class="t">Exemple traité 2 : mesure de température avec un LM35 (10 mV par °C)</b>À 37 °C, V<sub>in</sub> = 0,37 V. Avec un CAN 10 bits et V<sub>ref</sub> = 5 V : N = partie entière de (0,37 × 1024 ÷ 5) = partie entière de 75,776 = <b>75</b>. Le microcontrôleur reconstruit 75 × 4,883 mV ≈ 366 mV, soit 36,6 °C : une erreur de 0,4 °C due à la quantification. Un pas du CAN vaut 4,883 mV ÷ 10 mV/°C ≈ 0,49 °C.</div>
+<div class="ex2"><b class="t">Exemple traité 3 : surveiller une batterie de 12 V</b>Un pont diviseur (20 kΩ et 10 kΩ) ramène 12 V à 4 V, compatible avec l'entrée 0–5 V. CAN 10 bits : N = partie entière de (4 × 1024 ÷ 5) = 819. Le programme retrouve 819 × 4,883 mV ≈ 3,999 V, puis × 3 ≈ 12,0 V.</div>
+<h3>Choisir la résolution</h3>
+<table class="t"><tr><th>n (bits)</th><th>Nombre de codes</th><th>Code maximal</th><th>Quantum pour V<sub>ref</sub> = 5 V</th></tr><tr><td>8</td><td>256</td><td>255 (0xFF)</td><td>19,53 mV</td></tr><tr><td>10</td><td>1024</td><td>1023 (0x3FF)</td><td>4,88 mV</td></tr><tr><td>12</td><td>4096</td><td>4095 (0xFFF)</td><td>1,22 mV</td></tr><tr><td>16</td><td>65 536</td><td>65 535 (0xFFFF)</td><td>0,076 mV</td></tr></table>
+<div class="ex2"><b class="t">Combien de bits pour mesurer 0 à 100 °C au dixième de degré avec un LM35 et V<sub>ref</sub> = 5 V ?</b>0,1 °C correspond à 1 mV. Il faut q ≤ 1 mV, donc 2<sup>n</sup> ≥ 5 ÷ 0,001 = 5000. 2<sup>12</sup> = 4096 est insuffisant, 2<sup>13</sup> = 8192 convient : <b>13 bits</b>. On peut aussi réduire V<sub>ref</sub> ou amplifier le signal pour utiliser un CAN de 10 bits.</div>
+<h3>Applications STI2D</h3>
+<div class="sti"><div><b>Pédale ou volet motorisé</b>Un potentiomètre délivre une tension de 0 à 5 V proportionnelle à la position : le CAN la transforme en un code utilisé pour commander le moteur.</div><div><b>Éclairage automatique</b>Une photorésistance dans un pont diviseur donne une tension qui dépend de la lumière. Le microcontrôleur compare le code obtenu à un seuil pour allumer ou éteindre.</div><div><b>Carte à microcontrôleur 12 bits</b>Les microcontrôleurs STM32 disposent d'un CAN 12 bits : 4096 codes pour 0 à 3,3 V, soit q ≈ 0,81 mV.</div></div>
+<div class="err"><b class="t">Erreurs fréquentes</b>• Oublier la partie entière : le code N est toujours un entier.<br>• Mélanger les unités (mV et V) dans q = V<sub>ref</sub> ÷ 2<sup>n</sup>.<br>• Utiliser une tension d'entrée supérieure à V<sub>ref</sub> : le code sature à 2<sup>n</sup> − 1.<br>• Confondre « nombre de codes » (2<sup>n</sup>) et « code maximal » (2<sup>n</sup> − 1).</div>
+<details class="check"><summary>Vérifie-toi (clique pour voir les réponses)</summary><ol><li>CAN 8 bits, V<sub>ref</sub> = 3,3 V : quantum ? → 3,3 ÷ 256 ≈ 12,9 mV.</li><li>Même CAN, V<sub>in</sub> = 1,65 V : code ? → 1,65 × 256 ÷ 3,3 = 128, soit 0x80.</li><li>Code maximal d'un CAN 12 bits ? → 4095 = 0xFFF.</li></ol></details>`;
+T[5].plus=`<h3>Ce que tu retiens de la séquence</h3>
+<table class="t"><tr><th>Je sais…</th><th>Méthode</th></tr><tr><td>binaire → décimal</td><td>somme des poids des bits à 1</td></tr><tr><td>décimal → binaire</td><td>soustractions des poids ou divisions par 2</td></tr><tr><td>binaire ↔ hexadécimal</td><td>quartets de 4 bits depuis la droite</td></tr><tr><td>choisir le nombre de bits</td><td>plus petit n tel que 2<sup>n</sup> ≥ nombre de niveaux</td></tr><tr><td>calculer q et N pour un CAN</td><td>q = V<sub>ref</sub> ÷ 2<sup>n</sup> ; N = partie entière de V<sub>in</sub> ÷ q</td></tr></table>
+<h3>Ce qui arrive dans le chapitre suivant</h3>
+<p>Un CAN ne mesure pas le signal en continu : il le mesure à intervalles réguliers. Le chapitre sur la conversion analogique-numérique ajoute donc deux idées à celles de cette séquence : l'<b>échantillonnage</b> (à quelle fréquence mesurer, avec la condition de Shannon F<sub>e</sub> ≥ 2 × f<sub>max</sub>) et la <b>quantification</b> (le quantum q que tu sais déjà calculer). Un CD audio, par exemple, échantillonne à 44,1 kHz sur 16 bits pour reproduire des sons allant jusqu'à 20 kHz.</p>
+<div class="box"><b class="t">Conseils pour l'évaluation</b>• 20 questions personnelles, une par page, réponse définitive.<br>• Prépare brouillon et calculatrice avant de commencer : ne quitte pas la page.<br>• Écris les nombres binaires sans espace, les nombres hexadécimaux avec les chiffres 0 à 9 et A à F.<br>• Pour un résultat décimal, la virgule ou le point sont acceptés.</div>`;
+
+let SERIE=null,hintBusy=false;
+const LIB_INDICE=['Indice','Je ne comprends pas : indice 2','Toujours bloqué : indice 3 (méthode détaillée)','Voir un exemple similaire','Voir un autre exemple similaire','Voir un autre exemple similaire'];
+const NOM_INDICE={1:'Indice 1',2:'Indice 2',3:'Indice 3 · méthode détaillée',4:'Exemple similaire · autres données',5:'Autre exemple similaire',6:'Autre exemple similaire'};
+const dotsSerie=(res,total,courant)=>`<div class="dots" aria-hidden="true">${Array.from({length:total},(_,j)=>`<i class="${j<res.length?(res[j]?'y':'n'):j===courant?'c':''}"></i>`).join('')}</div>`;
+const texteIndice=t=>esc(t).replace(/\n/g,'<br>');
+async function nextEx(){answered=false;hintUsed=false;hintRequests=0;hintBusy=false;$('#exo').innerHTML='<p class="note">Préparation de ta question…</p>';
  try{const r=await call('nouvelExercice',ME.token,cur);if(r.erreur)throw new Error(r.erreur);
-  practiceId=r.id;EX={q:r.q,kind:r.t,o:r.o};ME.etapes.exo[cur]=r.stats;ME.etapes.exoVerifie=ME.etapes.exoVerifie||{};ME.etapes.exoVerifie[cur]=r.validees;renderEx()}
- catch(err){$('#exo').innerHTML=`<p class="bad">${esc(err.message||'Impossible de charger cet exercice.')}</p>`}}
-function renderEx(){const e=exo(cur),box=$('#exo');if(!box)return;
- $('#exPg').style.width=Math.min(100,e.ok/SEUIL()*100)+'%';$('#exTx').textContent=e.ok>=SEUIL()?'Entraînement validé ✔ : le contrôle est débloqué. Tu peux continuer à t\'entraîner.':e.ok+' / '+SEUIL()+' bonnes réponses pour débloquer le contrôle';renderCtl();
- const x=EX,qs=x.kind==='qcm'?[...x.o].sort(()=>Math.random()-.5):null;
+  ME.etapes.exo[cur]=r.stats;ME.etapes.exoVerifie=ME.etapes.exoVerifie||{};ME.etapes.exoVerifie[cur]=r.validees;
+  if(r.termine){renderSerieTerminee(r);return}
+  practiceId=r.id;EX={q:r.q,kind:r.t,o:r.o,numero:r.numero,total:r.total,serie:r.serie,resultats:r.resultats,indices:r.indices||[]};hintRequests=EX.indices.length;renderEx()}
+ catch(err){$('#exo').innerHTML=`<p class="bad">${esc(err.message||'Impossible de charger cette question.')}</p>`}}
+function majSerie(){const x=EX;$('#exPg').style.width=Math.round((x.resultats.length)/x.total*100)+'%';
+ $('#exTx').innerHTML=`<b>Série ${x.serie}</b> · question <b>${Math.min(x.numero,x.total)}/${x.total}</b> · tes questions sont personnelles${dotsSerie(x.resultats,x.total,x.numero-1)}`}
+function setHintBtn(){const b=$('#exHint');if(!b)return;b.textContent=hintRequests>=6?'Plus d’indices pour cette question':LIB_INDICE[Math.min(hintRequests,5)];b.disabled=answered||hintBusy||hintRequests>=6}
+function ajouterIndice(n,texte){const w=document.createElement('div');w.className='fb ia';w.innerHTML=`<b>🤖 ${NOM_INDICE[Math.min(n,6)]}</b><span>${texteIndice(texte)}</span>`;$('#exHints').appendChild(w)}
+function renderEx(){const box=$('#exo');if(!box)return;const x=EX;majSerie();renderCtl();
+ const qs=x.kind==='qcm'?[...x.o].sort(()=>Math.random()-.5):null;
  box.innerHTML=`<p class="q">${esc(x.q)}</p>`+(qs?`<div class="opts">${qs.map(o=>`<button data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:`<div class="row"><input class="ans" id="exIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="${x.kind==='bin'?'ex. 01101001':x.kind==='hex'?'ex. 3F':'ta réponse'}"><button class="go" id="exOk">Valider</button></div>`)+
- `<div class="row"><button id="exHint">Indice</button><button id="exNext" hidden>Question suivante</button></div><div id="exFb" aria-live="polite"></div>`;
+ `<div class="row"><button id="exHint">Indice</button><button id="exNext" hidden>${x.numero>=x.total?'Voir le bilan de la série':'Question suivante'}</button></div><div id="exHints" aria-live="polite"></div><div id="exFb" aria-live="polite"></div>`;
+ (x.indices||[]).forEach(h=>ajouterIndice(h.n,h.texte));setHintBtn();
  const send=async v=>{if(answered)return;answered=true;$('#exFb').textContent='Correction côté serveur…';box.querySelectorAll('button[data-o],#exOk,#exHint').forEach(b=>b.disabled=true);
   try{const r=await call('repondreExercice',ME.token,cur,practiceId,v);if(r.erreur)throw new Error(r.erreur);
-   const ok=r.ok;e.ok=r.stats.ok;e.ko=r.stats.ko;e.h=r.stats.h;ME.etapes.exoVerifie[cur]=r.validees;
-   $('#exFb').innerHTML=`<div class="fb ${ok?'ok':'ko'}">${ok?'✔ Bonne réponse !':'✘ Pas tout à fait. Réponse attendue : '+esc(x.kind==='num'?fr(r.juste):r.juste)}<span>${esc(r.explication)}</span></div>`;
-   $('#exNext').hidden=false;$('#exNext').focus();
-   $('#exPg').style.width=Math.min(100,e.ok/SEUIL()*100)+'%';$('#exTx').textContent=e.ok>=SEUIL()?'Entraînement validé ✔ : le contrôle est débloqué. Tu peux continuer à t\'entraîner.':e.ok+' / '+SEUIL()+' bonnes réponses pour débloquer le contrôle';renderCtl()
-  }catch(err){answered=false;box.querySelectorAll('button[data-o],#exOk,#exHint').forEach(b=>b.disabled=false);$('#exFb').innerHTML=`<div class="fb ko">${esc(err.message||'Correction indisponible.')}</div>`}};
+   const e=exo(cur);e.ok=r.stats.ok;e.ko=r.stats.ko;e.h=r.stats.h;ME.etapes.exoVerifie[cur]=r.validees;x.resultats=r.resultats;
+   $('#exFb').innerHTML=`<div class="fb ${r.ok?'ok':'ko'}">${r.ok?'✔ Bonne réponse !':'✘ Pas tout à fait. Réponse attendue : '+esc(x.kind==='num'?fr(r.juste):r.juste)}<span>${esc(r.explication)}</span></div>`;
+   majSerie();$('#exNext').hidden=false;$('#exNext').focus();renderCtl()
+  }catch(err){answered=false;box.querySelectorAll('button[data-o],#exOk').forEach(b=>b.disabled=false);setHintBtn();$('#exFb').innerHTML=`<div class="fb ko">${esc(err.message||'Correction indisponible.')}</div>`}};
  box.querySelectorAll('button[data-o]').forEach(b=>b.onclick=()=>send(b.dataset.o));
  if(!qs){$('#exOk').onclick=()=>send($('#exIn').value);$('#exIn').onkeydown=ev=>{if(ev.key==='Enter')send($('#exIn').value)};$('#exIn').focus({preventScroll:true})}
- $('#exHint').onclick=async()=>{const b=$('#exHint');b.disabled=true;b.textContent='Recherche d’un indice…';
-  try{const r=await call('indice',ME.token,practiceId);if(r.erreur)throw new Error(r.erreur);hintRequests=r.niveau;hintUsed=true;
-   $('#exFb').innerHTML=`<div class="fb" style="background:var(--acs)">💡 ${esc(r.indice)}</div>`;
-   b.textContent=hintRequests===1?'Indice suivant (explication détaillée)':'Redemander un indice';
-  }catch(err){$('#exFb').innerHTML=`<div class="fb ko">${esc(err.message||'Indice indisponible.')}</div>`;b.textContent='Réessayer'}
-  finally{b.disabled=answered}};
+ $('#exHint').onclick=async()=>{if(hintBusy||answered||hintRequests>=6)return;hintBusy=true;setHintBtn();
+  const w=document.createElement('div');w.className='fb ia';w.innerHTML=`<b>🤖 ${NOM_INDICE[Math.min(hintRequests+1,6)]}</b><span>${hintRequests>=3?'Je prépare un exemple avec d’autres données…':'Je cherche une piste adaptée à ta question…'}</span>`;$('#exHints').appendChild(w);
+  try{const r=await call('indice',ME.token,practiceId);if(r.erreur)throw new Error(r.erreur);hintRequests=r.numero;hintUsed=true;
+   w.innerHTML=`<b>🤖 ${NOM_INDICE[Math.min(r.numero,6)]}</b><span>${texteIndice(r.indice)}</span>`;w.scrollIntoView({block:'nearest',behavior:'smooth'})}
+  catch(err){w.className='fb ko';w.innerHTML=`<span>${esc(err.message||'Indice indisponible.')}</span>`}
+  hintBusy=false;setHintBtn()};
  $('#exNext').onclick=nextEx}
+function renderSerieTerminee(r){const b=r.bilan,ok=b.ok,valide=ok>=SEUIL();$('#exPg').style.width='100%';
+ $('#exTx').innerHTML=`<b>Série ${r.serie} terminée</b> · ${ok}/${r.total} bonnes réponses${dotsSerie(r.resultats,r.total,-1)}`;
+ const hist=(b.historique||[]).map(h=>`série ${h.serie} : ${h.ok}/${h.total}`).join(' · ');
+ $('#exo').innerHTML=`<div class="fb ${valide?'ok':'ko'}"><b>${valide?'Entraînement validé ✔':'À renforcer'} : ${ok} / ${r.total}</b><span>${valide?'Tu maîtrises l’essentiel de cette étape. Tu peux refaire une série avec de nouvelles questions.':'Relis le cours et les corrections, puis refais une série : les questions et les valeurs changent.'}</span></div>${hist?`<p class="note">Historique : ${esc(hist)}</p>`:''}
+ <p class="note">L’évaluation de cette étape (20 questions personnelles) sera ouverte par ton professeur pour ta classe.</p>
+ <div class="row"><button class="go" id="exSerie">Nouvelle série de 10 questions</button></div><div id="exFb"></div>`;
+ $('#exSerie').onclick=async()=>{$('#exSerie').disabled=true;try{const q=await call('nouvelleSerie',ME.token,cur);if(q.erreur)throw new Error(q.erreur);nextEx()}catch(err){$('#exSerie').disabled=false;$('#exFb').innerHTML=`<div class="fb ko">${esc(err.message||'Impossible de créer une nouvelle série.')}</div>`}};
+ renderCtl()}
 
 /* ---- rendu ---- */
 function renderRail(){$('#rail').innerHTML=[1,2,3,4,5].map(k=>{const n=ME.etapes.notes[k],o=open_(k);
  return `<button class="stp ${done(k)?'done':o?'':'lock'} ${k===cur?'sel':''}" data-k="${k}"><span class="nb">${k}</span><span class="nm">${T[k].t}</span><span class="st">${done(k)?'✔ Validée · '+(n?n.bon+'/'+n.n:''):o?'Ouverte':'🔒 Verrouillée'}</span></button>`}).join('')}
 $('#rail').onclick=e=>{const b=e.target.closest('.stp');if(b){cur=+b.dataset.k;renderAll()}};
-function renderCtl(){const c=$('#ctl');if(!c)return;const k=cur,e=exo(k),ready=ME.libre||k===5||(Number(ME.etapes.exoVerifie&&ME.etapes.exoVerifie[k])||0)>=SEUIL();
- if(k===5&&!done(k)){c.innerHTML='<p class="note">Cette étape correspond à la dernière partie de l’évaluation de classe (20 questions sur 100), accessible dans le panneau dédié après déblocage par le professeur.</p>';return}
- if(done(k)){c.innerHTML=`<p><b class="ok" style="color:var(--ok)">Étape validée.</b> Score : ${ME.etapes.notes[k]?ME.etapes.notes[k].bon+' / '+ME.etapes.notes[k].n:''} (note de ${ME.etapes.notes[k]?String(ME.etapes.notes[k].note).replace('.',','):'–'} / 20).</p><button id="ctlRev">Revoir la correction</button>`;$('#ctlRev').onclick=()=>review(k)}
- else{c.innerHTML=`<p class="note">${k===5?'Une seule tentative. Reste sur cette page jusqu\'à la fin : si tu la quittes, le professeur le verra.':'Questions personnelles (nombres différents pour chaque élève), une seule tentative, correction détaillée après l\'envoi. Reste sur cette page : si tu la quittes, le professeur le verra.'}</p><button class="go" id="ctlGo" ${ready&&online?'':'disabled'}>${k===5?'Commencer l\'évaluation finale':'Passer le contrôle de l\'étape '+k}</button>${!online?'<p class="note">Aperçu hors connexion : le contrôle fonctionne uniquement depuis l\'application web.</p>':''}`;$('#ctlGo').onclick=()=>openQuiz(k)}}
+function renderCtl(){const c=$('#ctl');if(!c)return;const k=cur,n=ME.etapes.notes[k];
+ if(done(k)){c.innerHTML=`<p><b style="color:var(--ok)">Étape validée.</b> Score : ${n?n.bon+' / '+n.n:''} (note de ${n?String(n.note).replace('.',','):'–'} / 20).</p><button id="ctlRev">Revoir la correction</button>`;$('#ctlRev').onclick=()=>review(k);return}
+ const prete=ME.libre||(Number(ME.etapes.exoVerifie&&ME.etapes.exoVerifie[k])||0)>=SEUIL();
+ let h=`<div class="box"><b class="t">Une évaluation de 20 questions, lancée par ton professeur</b>Quand il ouvre l’étape ${k} pour ta classe, tous les élèves de ta classe passent l’évaluation en même temps : 20 questions <b>personnelles</b> (tes nombres ne sont pas ceux de ton voisin), affichées une par page (« Question 5/20 »), avec une réponse définitive et sans retour en arrière. À la fin de l’étape, tu attends que le professeur la valide et débloque la suivante : tout le monde avance ensemble.<br><b>Si tu quittes la page plus de 2 secondes, la question affichée est notée zéro.</b></div>
+ <p class="note">${k<5?'Entraîne-toi d’abord dans la section précédente : plus tu as de bonnes réponses sur 10, mieux tu es préparé.':'Cette étape clôt l’évaluation de classe.'}</p><button class="go" id="goEval">Aller au panneau d’évaluation</button>`;
+ if(ME.controleLibre&&k<5)h+=`<hr><p class="note">Le professeur a aussi autorisé un contrôle autonome de cette étape (20 questions, une seule tentative).</p><button id="ctlGo" ${prete&&online?'':'disabled'}>Passer le contrôle autonome de l’étape ${k}</button>`;
+ c.innerHTML=h;$('#goEval').onclick=()=>$('#classEvaluation').scrollIntoView({behavior:'smooth',block:'center'});if($('#ctlGo'))$('#ctlGo').onclick=()=>openQuiz(k)}
 function renderAll(){renderRail();const k=cur,t=T[k];
  if(!open_(k)){$('#view').innerHTML=`<div class="panel"><h2>Étape ${k} · ${t.t}</h2><p>🔒 Cette étape se débloque quand tu as validé l'étape ${k-1}.</p></div>`;return}
  $('#view').innerHTML=`<div class="panel"><p class="k">Étape ${k} sur 5 · ${t.s}</p><h2>${t.t}</h2>
- <div class="sec"><span class="n">1</span><h3>${k===5?'Bilan':'Cours interactif'}</h3></div>${t.cours}</div>
- ${k<5?`<div class="panel"><div class="sec"><span class="n">2</span><h3>Entraînement autocorrectif</h3></div><div class="pg" aria-hidden="true"><i id="exPg"></i></div><p class="note" id="exTx"></p><div class="ex" id="exo"></div></div>`:''}
- <div class="panel"> <div class="sec"><span class="n">${k<5?3:2}</span><h3>${k===5?'Évaluation de classe · étape 5/5':'Contrôle noté (/20)'}</h3></div><div id="ctl"></div></div>`;
+ <div class="sec"><span class="n">1</span><h3>${k===5?'Bilan':'Cours interactif'}</h3></div>${t.cours}${t.plus||''}${histo(t)}</div>
+ ${k<5?`<div class="panel"><div class="sec"><span class="n">2</span><h3>Entraînement autocorrectif · 10 questions personnelles</h3></div><div class="pg" aria-hidden="true"><i id="exPg"></i></div><p class="note" id="exTx"></p><div class="ex" id="exo"></div></div>`:''}
+ <div class="panel"> <div class="sec"><span class="n">${k<5?3:2}</span><h3>${k===5?'Évaluation de classe · étape 5/5':'Évaluation de l’étape (20 questions)'}</h3></div><div id="ctl"></div></div>`;
  if(W[k])W[k]();if(k<5){nextEx()}renderCtl()}
 
 /* ---- contrôle noté ---- */
-async function openQuiz(k){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Chargement…</p>';ov.classList.add('on');quizK=k;quizSent=true;
- try{const r=await call('quiz',ME.token,k);if(r.erreur)throw new Error(r.erreur);quizSent=false;
-  box.innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">${k===5?'Évaluation finale':'Contrôle'}</h2><p class="note">Réponds à toutes les questions puis envoie. Les réponses sont définitives. Pour les nombres décimaux, la virgule ou le point sont acceptés ; en binaire, écris les bits sans espace.</p>
-  <form class="quiz" id="qf">${r.questions.map(q=>`<fieldset><legend>${q.i+1}. ${esc(q.q)}</legend>${q.t==='qcm'?q.o.map(o=>`<label><input type="radio" name="q${q.i}" value="${esc(o)}">${esc(o)}</label>`).join(''):`<input class="ans" name="q${q.i}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Réponse" placeholder="${q.t==='bin'?'bits':q.t==='hex'?'hexa':'nombre'}">`}</fieldset>`).join('')}
-  <p class="row"><button class="go" type="submit" id="qs">Envoyer mes réponses</button></p><p class="msg" id="qm"></p></form>`;
-  $('#qf').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,ans=r.questions.map(q=>{const el=f.elements['q'+q.i];return el?(el.value||'').trim():''});
-   if(ans.some(a=>a==='')&&!confirm('Certaines questions sont vides : elles compteront comme fausses. Envoyer quand même ?'))return;
-   $('#qs').disabled=true;$('#qm').textContent='Envoi…';
-   try{const v=await call('validerEtape',ME.token,k,ans);if(v.erreur)throw new Error(v.erreur);quizSent=true;ME.etapes.done=v.done;ME.etapes.notes[k]={note:v.note,bon:v.bon,n:v.n};await review(k);renderAll()}
-   catch(err){$('#qs').disabled=false;$('#qm').textContent=err.message||'Envoi impossible, réessaie.'}}}
- catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="quizCloseError">Fermer</button>`;$('#quizCloseError').onclick=()=>ov.classList.remove('on')}}
+function openQuiz(k){clearInterval(evalPoll);evalPoll=null;evalMode='notee';evalK=k;evalStage=k;evalQuestionIndex=0;evalNotice='';quizSent=true;
+ $('#ov').classList.add('on');
+ $('#ovb').innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">Contrôle noté · 20 questions</h2>
+ <div class="warn"><b>Règles du contrôle</b><br>• Une seule question par page : « Question 1/20 », « Question 2/20 »…<br>• Ta réponse est définitive dès que tu cliques sur « Valider et continuer » : aucun retour en arrière.<br>• Si tu quittes la page (autre onglet, autre fenêtre, fenêtre réduite) <b>plus de 2 secondes</b>, la question affichée est notée zéro. Un retour en moins de 2 secondes n’est pas pénalisé.<br>• Tes réponses sont enregistrées une par une ; la note est calculée sur 20 questions.</div>
+ <p class="note">Pour les nombres décimaux, la virgule ou le point sont acceptés ; en binaire, écris les bits sans espace.</p>
+ <p class="row"><button class="go" id="qStart">Commencer le contrôle</button><button id="qBack">Retour au cours</button></p>`;
+ $('#qBack').onclick=()=>$('#ov').classList.remove('on');
+ $('#qStart').onclick=()=>{evaluationWait('Chargement de la première question…');pollEvaluation()}}
 let evalQuestionIndex=0,evalStage=0,evalPoll=null,evalSubmitting=false,evalClosed=false;
 let evalExitId=null,evalExitTimer=null,evalExitRequest=false,evalNotice='';
-function evaluationWait(message){const close=evalQuestionIndex===0?'<p><button id="evalClose">Retour au cours</button></p>':'';$('#ovb').innerHTML=`<p class="note">Évaluation de classe${evalStage?' · étape '+evalStage:''}</p><h2 style="font-size:26px;margin:6px 0">En attente du professeur</h2><p>${esc(message||'L’étape suivante restera verrouillée jusqu’à son autorisation.')}</p>${close}`;
- if(evalQuestionIndex===0&&$('#evalClose'))$('#evalClose').onclick=()=>{clearInterval(evalPoll);evalPoll=null;$('#ov').classList.remove('on')}}
+let evalMode='classe',evalK=0,lastReturn=0;const evalArgs=()=>evalMode==='notee'?['notee',evalK]:(evalStage?['classe',evalStage]:[]);
+function evaluationWait(message){const notee=evalMode==='notee',close=evalQuestionIndex===0?'<p><button id="evalClose">Retour au cours</button></p>':'';
+ $('#ovb').innerHTML=`<p class="note">${notee?'Contrôle noté · étape '+evalK:'Évaluation de classe'+(evalStage?' · étape '+evalStage:'')}</p><h2 style="font-size:26px;margin:6px 0">${notee?'Vérification en cours':'En attente du professeur'}</h2><p>${esc(message||(notee?'Chargement de la question…':'L’étape suivante restera verrouillée jusqu’à son autorisation.'))}</p>${close}`;
+ if(close&&$('#evalClose'))$('#evalClose').onclick=()=>{clearInterval(evalPoll);evalPoll=null;$('#ov').classList.remove('on')}}
 function evaluationForm(r){
- const box=$('#ovb'),answer=r.t==='qcm'
+ const notee=r.mode==='notee',box=$('#ovb'),answer=r.t==='qcm'
   ?`<div class="opts">${r.o.map(o=>`<label><input type="radio" name="evalAnswer" value="${esc(o)}">${esc(o)}</label>`).join('')}</div>`
   :`<input class="ans" name="evalAnswer" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="${r.t==='bin'?'bits':r.t==='hex'?'hexa':'nombre'}">`;
- box.innerHTML=`${evalNotice?`<div class="warn">${esc(evalNotice)}</div>`:''} <div class="warn stk"><b>Évaluation en cours.</b> Quitter cette page ou changer d’onglet déclenche une vérification de 5 secondes ; une sortie prolongée mettra un zéro à la question affichée.</div>
-  <p class="note">Évaluation de classe · Étape ${r.etape} · Question ${r.question} / ${r.total}</p><h2 style="font-size:24px;margin:6px 0">${esc(r.q)}</h2>
-  <form class="quiz" id="evalForm">${answer}<p class="row"><button class="go" type="submit" id="evalSend">Enregistrer ma réponse</button></p><p class="msg" id="evalMsg" aria-live="polite"></p></form>`;
- evalStage=r.etape;evalQuestionIndex=r.question;evalClosed=false;evalSubmitting=false;
+ const pct=Math.round((r.question-1)/r.total*100);
+ box.innerHTML=`${evalNotice?`<div class="warn">${esc(evalNotice)}</div>`:''}<div class="warn stk"><b>${notee?'Contrôle noté':'Évaluation'} en cours.</b> Si tu quittes cette page (autre onglet, autre fenêtre, fenêtre réduite) plus de 2 secondes, la question affichée est notée zéro. Aucun retour en arrière n’est possible.</div>
+  <p class="note">${notee?'Contrôle noté':'Évaluation de classe'} · Étape ${r.etape} · <b>Question ${r.question}/${r.total}</b></p><div class="pg" aria-hidden="true"><i style="width:${pct}%"></i></div><h2 style="font-size:24px;margin:10px 0">${esc(r.q)}</h2>
+  <form class="quiz" id="evalForm">${answer}<p class="row"><button class="go" type="submit" id="evalSend">${notee?'Valider et continuer':'Enregistrer ma réponse'}</button></p><p class="msg" id="evalMsg" aria-live="polite"></p></form>`;
+ evalNotice='';evalMode=notee?'notee':'classe';evalStage=r.etape;evalQuestionIndex=r.question;evalClosed=false;evalSubmitting=false;
  $('#evalForm').onsubmit=async ev=>{ev.preventDefault();if(evalSubmitting)return;
   const field=$('#evalForm').elements.evalAnswer,value=field.type==='radio'?($('#evalForm').querySelector('input:checked')||{}).value:field.value;
   if(!value){$('#evalMsg').textContent='Saisis une réponse avant de continuer.';return}
   evalSubmitting=true;$('#evalSend').disabled=true;$('#evalMsg').textContent='Enregistrement côté serveur…';
-  try{const saved=await call('enregistrerReponseEvaluation',ME.token,r.question,value);if(saved.erreur)throw new Error(saved.erreur);
-   if(saved.etapeTerminee){evalQuestionIndex=0;clearInterval(evalPoll);evalPoll=null;await review(saved.etape,'evaluation')}
+  try{const saved=await call('enregistrerReponseEvaluation',ME.token,r.question,value,...evalArgs());if(saved.erreur)throw new Error(saved.erreur);
+   if(saved.etapeTerminee){evalQuestionIndex=0;clearInterval(evalPoll);evalPoll=null;
+    if(notee){ME.etapes.done=saved.done||ME.etapes.done;ME.etapes.notes[saved.etape]={note:saved.note,bon:saved.bon,n:saved.total};await review(saved.etape)}
+    else await review(saved.etape,'evaluation')}
    else await pollEvaluation();
   }catch(err){evalSubmitting=false;$('#evalSend').disabled=false;$('#evalMsg').textContent=err.message||'Enregistrement impossible.'}
  };
 }
 async function pollEvaluation(){
  try{
-  const r=await call('evaluationQuestion',ME.token);
+  const r=await call('evaluationQuestion',ME.token,...evalArgs());
   if(r.erreur)throw new Error(r.erreur);
-  if(r.penalites&&r.penalites.length)evalNotice='Sortie prolongée détectée : la question '+r.penalites.join(', ')+(r.penalites.length>1?' a été notée zéro.':' a été notée zéro.');
-  if(r.terminee){clearInterval(evalPoll);evalPoll=null;evalQuestionIndex=0;evalStage=r.etape;await review(r.etape,'evaluation');renderAll();return}
+  if(r.penalites&&r.penalites.length)evalNotice='Page quittée plus de 2 secondes : la question '+r.penalites.join(', ')+' a été notée zéro.';
+  if(r.terminee){clearInterval(evalPoll);evalPoll=null;evalQuestionIndex=0;evalStage=r.etape;
+   if(r.mode==='notee'){ME.etapes.done=r.done||ME.etapes.done;ME.etapes.notes[r.etape]={note:r.note,bon:r.bon,n:r.total};await review(r.etape);return}
+   await review(r.etape,'evaluation');renderAll();return}
   if(r.attenteConfirmation&&r.eventId){
-   evalQuestionIndex=0;evalStage=r.etape;evaluationWait('Un changement de visibilité a été détecté. Vérification du délai de grâce…');
-   if(document.hidden)return;
-   const checked=await call('annulerSortieEvaluation',ME.token,r.eventId);
+   evalQuestionIndex=0;evalStage=r.etape;evaluationWait('Un changement de page a été détecté. Vérification du délai de grâce de 2 secondes…');
+   if(away())return;
+   const checked=await call('annulerSortieEvaluation',ME.token,r.eventId,...evalArgs());
    if(checked.erreur)throw new Error(checked.erreur);
-   if(checked.penalite)evalNotice='Le délai de grâce de 5 secondes est dépassé : la question '+checked.question+' a été notée zéro.';
-   else evalNotice='Sortie brève détectée; tu es revenu dans les 5 secondes, aucune pénalité n’est appliquée.';
+   evalNotice=checked.penalite?'Page quittée plus de 2 secondes : la question '+checked.question+' a été notée zéro.':'Sortie brève (moins de 2 secondes) : aucune pénalité n’est appliquée.';
    await pollEvaluation();return;
   }
   if(r.active){
    if(evalStage!==r.etape)$('#ov').classList.add('on');
-   $('#evalStatus').textContent='Étape '+r.etape+' · question '+r.question+' / '+r.total+' ouverte pour la classe.';
+   if(r.mode!=='notee')$('#evalStatus').textContent='Étape '+r.etape+' · question '+r.question+' / '+r.total+' ouverte pour la classe.';
    if(evalStage!==r.etape||evalQuestionIndex!==r.question||!$('#evalForm'))evaluationForm(r);
   }else{
    evalQuestionIndex=0;evalStage=r.etape||evalStage;$('#evalStatus').textContent=r.etape?'Étape '+r.etape+' · attente de la classe ou du professeur.':'En attente de l’ouverture par le professeur.';
@@ -308,59 +437,63 @@ async function pollEvaluation(){
  }catch(err){if($('#ov').classList.contains('on'))evaluationWait(err.message||'Connexion au serveur interrompue. Réessaie dans quelques secondes.')}
 }
 async function openEvaluation(){
- quizSent=true;$('#ov').classList.add('on');evalQuestionIndex=0;evalNotice='';evaluationWait('Vérification des droits et de l’étape actuellement débloquée.');
+ quizSent=true;evalMode='classe';evalK=0;evalStage=0;$('#ov').classList.add('on');evalQuestionIndex=0;evalNotice='';evaluationWait('Vérification des droits et de l’étape actuellement débloquée.');
  await pollEvaluation();if(!evalPoll&&$('#ov').classList.contains('on'))evalPoll=setInterval(pollEvaluation,3000);
 }
 $('#evalStart').onclick=openEvaluation;
 async function review(k,mode){const ov=$('#ov'),box=$('#ovb');box.innerHTML='<p>Chargement de la correction…</p>';ov.classList.add('on');
  try{const r=await call('correction',ME.token,k,mode);if(r.erreur)throw new Error(r.erreur);
   box.innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">Correction · ${r.bon} / ${r.n}</h2><p class="note">Note : ${String(r.note).replace('.',',')} / 20. Lis chaque explication : elle te servira pour la suite.</p>
-  <ol class="rv">${r.items.map(x=>`<li class="${x.ok?'y':'n'}"><b>${esc(x.q)}</b><br>Ta réponse : ${esc(x.rep||'(vide)')} ${x.ok?'✔':'✘ — attendu : <b>'+esc(x.juste)+'</b>'}<br><span class="note">${esc(x.expl)}</span></li>`).join('')}</ol><p><button class="go" id="rc">Continuer</button></p>`;
+  <ol class="rv">${r.items.map(x=>`<li class="${x.ok?'y':'n'}"><b>${esc(x.q)}</b><br>Ta réponse : ${esc(x.rep||'(vide)')} ${x.ok?'✔':'✘ — attendu : <b>'+esc(x.juste)+'</b>'}${x.zero?'<br><b style="color:var(--bad)">Zéro automatique : page quittée plus de 2 secondes.</b>':''}<br><span class="note">${esc(x.expl)}</span></li>`).join('')}</ol><p><button class="go" id="rc">Continuer</button></p>`;
   $('#rc').onclick=()=>{ov.classList.remove('on');if(!mode&&cur<5&&done(cur)){cur++}
    if(mode==='evaluation'&&k<5&&!evalPoll)evalPoll=setInterval(pollEvaluation,3000);
    renderAll();window.scrollTo(0,0)}}
  catch(err){box.innerHTML=`<p class="bad">${esc(err.message||'Erreur')}</p><button id="evalCloseError">Fermer</button>`;$('#evalCloseError').onclick=()=>ov.classList.remove('on')}}
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden){
-  if(evalQuestionIndex&&!evalSubmitting&&!evalClosed){evalClosed=true;evalExitRequest=true;const index=evalQuestionIndex;
-   $('#ovb').innerHTML='<div class="warn"><b>Changement de visibilité détecté.</b> Retourne dans les 5 secondes pour éviter une pénalité. Si la page reste cachée, un zéro sera attribué à cette question seulement.</div>';
-   call('signalerSortieEvaluation',ME.token,index).then(result=>{
-    evalExitRequest=false;
-    if(result.erreur){evalNotice=result.erreur;return}
-    if(result.statut!=='en_attente')return;
-    evalExitId=result.eventId;
-    if(document.hidden)evalExitTimer=setTimeout(confirmerSortieEnAttente,Math.max(0,result.echeance-Date.now()));
-    else annulerSortieEnAttente();
-   }).catch(()=>{evalExitRequest=false});
-  }
-  if(!quizSent&&$('#ov').classList.contains('on'))call('sortie',ME.token,quizK).catch(()=>{});
-  return;
- }
+/* ---- surveillance : page quittée plus de 2 s = zéro à la question affichée (un seul incident à la fois) ---- */
+const away=()=>document.hidden||!document.hasFocus();
+function sortieDetectee(){
+ if(!evalQuestionIndex||evalSubmitting||evalClosed)return;
+ evalClosed=true;evalExitRequest=true;const index=evalQuestionIndex;
+ $('#ovb').innerHTML='<div class="warn"><b>Changement de page détecté.</b> Reviens dans les 2 secondes pour éviter une pénalité. Passé ce délai, la question affichée est notée zéro.</div>';
+ call('signalerSortieEvaluation',ME.token,index,...evalArgs()).then(result=>{
+  evalExitRequest=false;
+  if(result.erreur){evalNotice=result.erreur;return}
+  if(result.statut!=='en_attente')return;
+  evalExitId=result.eventId;
+  if(away())evalExitTimer=setTimeout(confirmerSortieEnAttente,(result.delai||2000)+150);
+  else annulerSortieEnAttente();
+ }).catch(()=>{evalExitRequest=false});
+}
+function retourDetecte(){
+ if(away())return;
+ const now=Date.now();if(now-lastReturn<400)return;lastReturn=now;
  if(evalExitTimer){clearTimeout(evalExitTimer);evalExitTimer=null}
  if(evalExitId)annulerSortieEnAttente();
- else if(evalExitRequest){evalNotice='Retour détecté; vérification de la sortie en cours.'}
+ else if(evalExitRequest){evalNotice='Retour détecté ; vérification de la sortie en cours.'}
  else if(evalClosed){evalClosed=false;pollEvaluation()}
-});
+}
+document.addEventListener('visibilitychange',()=>{document.hidden?sortieDetectee():retourDetecte()});
+window.addEventListener('blur',sortieDetectee);
+window.addEventListener('focus',retourDetecte);
 async function confirmerSortieEnAttente(){
  evalExitTimer=null;if(!evalExitId)return;
- try{const r=await call('confirmerSortieEvaluation',ME.token,evalExitId);if(r.erreur)throw new Error(r.erreur);
-  if(r.attente){evalExitTimer=setTimeout(confirmerSortieEnAttente,Math.max(0,r.echeance-Date.now()));return}
-  if(r.penalite)evalNotice='Le délai de grâce de 5 secondes est dépassé : la question '+r.question+' a été notée zéro.';
+ try{const r=await call('confirmerSortieEvaluation',ME.token,evalExitId,...evalArgs());if(r.erreur)throw new Error(r.erreur);
+  if(r.attente){evalExitTimer=setTimeout(confirmerSortieEnAttente,Math.max(150,(r.restant||0)+100));return}
+  if(r.penalite)evalNotice='Page quittée plus de 2 secondes : la question '+r.question+' a été notée zéro.';
   evalExitId=null;evalClosed=false;evalQuestionIndex=0;await pollEvaluation()
  }catch(err){evalNotice=err.message||'La vérification de la sortie a échoué.'}
 }
 async function annulerSortieEnAttente(){
  if(!evalExitId)return;const id=evalExitId;evalExitId=null;
- try{const r=await call('annulerSortieEvaluation',ME.token,id);if(r.erreur)throw new Error(r.erreur);
+ try{const r=await call('annulerSortieEvaluation',ME.token,id,...evalArgs());if(r.erreur)throw new Error(r.erreur);
   evalClosed=false;evalQuestionIndex=0;
-  if(r.penalite)evalNotice='Le délai de grâce de 5 secondes est dépassé : la question '+r.question+' a été notée zéro.';
-  else evalNotice='Sortie brève détectée; tu es revenu dans les 5 secondes, aucune pénalité n’est appliquée.';
+  evalNotice=r.penalite?'Page quittée plus de 2 secondes : la question '+r.question+' a été notée zéro.':'Sortie brève (moins de 2 secondes) : aucune pénalité n’est appliquée.';
   await pollEvaluation()
  }catch(err){evalExitId=id;evalNotice=err.message||'La vérification de la sortie a échoué.'}
 }
 window.addEventListener('pagehide',()=>{
  if(evalQuestionIndex&&!evalSubmitting&&!evalClosed&&!evalExitRequest)
-  call('signalerSortieEvaluation',ME.token,evalQuestionIndex).catch(()=>{});
+  call('signalerSortieEvaluation',ME.token,evalQuestionIndex,...evalArgs()).catch(()=>{});
 });
 
 /* ---- connexion ---- */

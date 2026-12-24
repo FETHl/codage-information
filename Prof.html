@@ -40,6 +40,12 @@ td button{min-height:34px;padding:3px 10px;font-size:13px;background:transparent
 .ar{display:grid;grid-template-columns:minmax(120px,220px) 1fr 56px;gap:10px;align-items:center;margin:4px 0;font-size:14px}.ar i{display:block;height:12px;border-radius:6px;background:var(--line);overflow:hidden}.ar i b{display:block;height:100%}
 body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj .hide-proj{display:none}body.proj .top{position:static}
 @media print{.top .ctl,.tabs,.act,.hide-proj{display:none!important}.top{position:static}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:10px}
+.tile{border:2px dashed var(--line);border-radius:14px;padding:12px;display:grid;gap:4px;justify-items:start;align-content:start;background:var(--paper);color:var(--mut)}
+.tile.on{border:2px solid var(--ok);background:#e6f5ec;color:var(--ink)}
+.tile b{font-family:"Archivo Black",Archivo,sans-serif;font-weight:400;font-size:17px;color:var(--ink)}
+.tico svg{width:38px;height:38px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tile.on .tico{color:var(--ok)}
+.tile button{margin-top:4px;min-height:38px;padding:4px 14px}.tile button.go{background:var(--acc);border-color:var(--acc);color:#fff}
 </style>
 </head>
 <body>
@@ -68,14 +74,17 @@ body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj
       <div><b id="kAvg">–</b><span>moyenne de la classe /20</span></div>
     </div>
     <section class="an hide-proj">
-      <h2>Évaluations par étape · classe entière</h2>
-      <p class="small" id="evalInfo">Évaluation fermée.</p>
-      <div class="ctl">
-        <button id="evalOpen" class="go">Ouvrir l’évaluation de l’étape 1</button>
-        <button id="evalNext">Débloquer l’étape suivante</button>
-        <button id="evalStop">Suspendre l’évaluation</button>
+      <h2>Évaluations de la classe sélectionnée</h2>
+      <p class="small" id="evalClasseTitre"></p>
+      <div id="evalClasse"></div>
+      <p class="small" id="evalMsg" aria-live="polite"></p>
+      <p class="small">Chaque étape est activée ou désactivée <b>indépendamment</b>, pour la classe sélectionnée uniquement : les autres classes ne sont jamais modifiées. Débloque une étape quand la classe est prête (l’entraînement validé par les élèves est indiqué) : tous les élèves de la classe passent alors la même évaluation en même temps, et ceux qui ont terminé attendent. Tu peux re-verrouiller une étape à tout moment : les élèves en cours sont mis en pause et reprennent ensuite à la même question.</p>
+      <div class="ctl" style="margin-top:8px">
+        <label class="small">Résultats de l’évaluation<br><select id="cfgCompte"><option value="OUI">comptés dans les notes</option><option value="NON">non comptés</option></select></label>
+        <label class="small">Questions<br><select id="cfgValeurs"><option value="PERSO">personnelles à chaque élève</option><option value="IDENTIQUES">identiques pour toute la classe</option></select></label>
+        <label class="small">Contrôle autonome (hors évaluation)<br><select id="cfgLibre"><option value="NON">désactivé</option><option value="OUI">autorisé après l’entraînement</option></select></label>
       </div>
-      <p class="small">Chaque étape comprend 20 questions (100 au total). Elles s’enchaînent automatiquement. L’étape suivante ne peut être ouverte qu’après la fin des 20 questions par tous les comptes élèves actifs.</p>
+      <p class="small" id="cfgMsg" aria-live="polite"></p>
     </section>
     <div class="tabs hide-proj" role="tablist"><button role="tab" aria-selected="true" data-tab="suivi">Suivi et notes</button><button role="tab" aria-selected="false" data-tab="analyse">Analyse par question</button></div>
     <div id="vSuivi">
@@ -113,47 +122,80 @@ async function load(){try{const r=await call('tableau',pwd);if(r.erreur)throw ne
 function render(){if(!data)return;const now=data.now+(Date.now()-(window.t0||Date.now())),sel=$('#cls'),c=sel.value,classes=[...new Set(data.rows.map(r=>r.classe))].sort();
  if(sel.options.length-1!==classes.length){sel.innerHTML='<option value="">Toutes les classes</option>'+classes.map(k=>`<option>${esc(k)}</option>`).join('');sel.value=c}
  $('#sub').textContent='Code de séance : '+data.code+(data.ouvert?' · cours ouvert':' · cours fermé')+' · seuil d\'entraînement : '+data.seuil;$('#open').textContent=data.ouvert?'Fermer le cours':'Ouvrir le cours';$('#libre').textContent=data.libres?'Étapes : toutes ouvertes':'Étapes : verrouillées';
- const ev=data.evaluation,stage=ev.etape,done=ev.terminees||0,total=ev.participants||0;
- $('#evalInfo').textContent=ev.active?'Étape '+stage+' ouverte · '+done+' / '+total+' élèves ont terminé ('+ev.total+' questions).':stage?'Étape '+stage+' suspendue · '+done+' / '+total+' élèves terminés.':'Évaluation fermée.';
- $('#evalOpen').textContent=stage?'Reprendre l’étape '+stage:'Ouvrir l’évaluation de l’étape 1';
- $('#evalNext').textContent='Débloquer l’étape '+(stage+1);
- $('#evalOpen').disabled=ev.active||stage>=5&&done===total;
- $('#evalNext').disabled=!ev.active||stage>=5||done<total;$('#evalStop').disabled=!ev.active;
+ renderEvalClasse();
+ if(data.cfg){$('#cfgCompte').value=data.cfg.compte?'OUI':'NON';$('#cfgValeurs').value=data.cfg.valeurs;$('#cfgLibre').value=data.cfg.controleLibre?'OUI':'NON'}
  const rows=data.rows.filter(r=>!sel.value||r.classe===sel.value).sort((a,b)=>(a.classe+a.nom+a.prenom).localeCompare(b.classe+b.nom+b.prenom,'fr'));
  const act=r=>now-r.der<=120000,nb=r=>[1,2,3,4,5].filter(k=>r.et[k]).length,ms=rows.filter(r=>r.moy!=null);
  $('#kCon').textContent=rows.length;$('#kRun').textContent=rows.filter(act).length;$('#kVal').textContent=rows.length?nf(rows.reduce((s,r)=>s+nb(r),0)/rows.length):'0';$('#kAvg').textContent=ms.length?nf(ms.reduce((s,r)=>s+r.moy,0)/ms.length):'–';
  const lines=[];
  $('#tb').innerHTML=rows.length?rows.map(r=>{const cur=[1,2,3,4,5].find(k=>!r.et[k]);
   const cells=[1,2,3,4,5].map(k=>{const x=r.et[k];if(!x)return `<td class="c"><span class="nt n-no">${k===cur?'en cours':'—'}</span></td>`;
-   return `<td class="c"><span class="nt ${lvl(x.note)}" title="${x.bon}/${x.n} juste(s) · durée ${dur(x.sec)} · ${new Date(x.date).toLocaleDateString('fr-FR')}${x.sortie?' · PAGE QUITTÉE '+x.sortie+' fois':''}">${nf(x.note)}</span>${x.sortie?'<span title="Page quittée" style="color:var(--bad)"> ⚠</span>':''}</td>`});
+   return `<td class="c"><span class="nt ${lvl(x.note)}" title="${x.bon}/${x.n} juste(s) · durée ${dur(x.sec)} · ${new Date(x.date).toLocaleDateString('fr-FR')}${x.sortie?' · '+x.sortie+' question(s) à zéro (page quittée plus de 2 s)':''}">${nf(x.note)}</span>${x.sortie?'<span title="Page quittée" style="color:var(--bad)"> ⚠</span>':''}</td>`});
   const e=[1,2,3,4].reduce((s,k)=>{const x=r.exo[k];return x?[s[0]+x.ok,s[1]+x.ko,s[2]+x.h]:s},[0,0,0]);
   const lab=!cur?['Terminé','t-fin']:!act(r)?['Inactif','t-idle']:['Actif','t-run'];
   lines.push([r.classe,r.nom,r.prenom,...[1,2,3,4,5].map(k=>r.et[k]?String(r.et[k].note).replace('.',','):''),r.moy!=null?String(r.moy).replace('.',','):''].join('\t'));
   const ev=(r.evaluation&&r.evaluation.etapes)||{},archives=(r.evaluation&&r.evaluation.historique)||{},bilan=(r.evaluation&&r.evaluation.bilan)||{terminees:0,totalEtapes:5,bon:0,faux:0,zerosSortie:0,duree:0,note:null};
   const evRows=`<p><b>Bilan ${bilan.terminees===bilan.totalEtapes?'final':'provisoire'} :</b> ${bilan.note==null?'note en attente':'note '+nf(bilan.note)+' / 20'} · ${bilan.bon} bonnes · ${bilan.faux} fausses · ${bilan.zerosSortie} zéro(s) pour sortie · durée ${dur(bilan.duree)}</p>`+Object.keys(ev).map(s=>{const a=ev[s];if(!a)return'';const answered=Object.keys(a.reponses||{}).length,total=data.labels[s]?data.labels[s].length:0,correct=Number(a.bon)||0,wrong=Math.max(0,answered-correct),zeros=Object.keys(a.fermees||{}).filter(q=>a.fermees[q]).length;
    const answers=Object.keys(a.reponses||{}).sort((x,y)=>+x-+y).map(q=>`<div><b>Q${q} :</b> ${esc(a.reponses[q]||'(vide)')}${a.fermees&&a.fermees[q]?' · <b style="color:var(--bad)">0 automatique (sortie)</b>':''}</div>`).join('');
-   const events=(a.sorties||[]).map(x=>`<div class="small">${esc(x.date)} · sortie Q${x.question} · ${x.statut==='penalite'?'zéro appliqué':x.statut==='retour_rapide'?'retour en moins de 5 s · aucune pénalité':x.statut==='en_attente'?'en vérification':x.statut==='reponse_enregistree'?'réponse enregistrée avant traitement':'événement consigné'}</div>`).join('');
+   const events=(a.sorties||[]).map(x=>`<div class="small">${esc(x.date)} · sortie Q${x.question} · ${x.statut==='penalite'?'zéro appliqué':x.statut==='retour_rapide'?'retour en moins de 2 s · aucune pénalité':x.statut==='en_attente'?'en vérification':x.statut==='reponse_enregistree'?'réponse enregistrée avant traitement':'événement consigné'}</div>`).join('');
    return `<h4>Étape ${s} · ${answered}/${total} questions${a.terminee?' · note '+nf(a.note)+' / 20':''} · ${correct} bonnes · ${wrong} mauvaises · ${zeros} zéro(s) sortie · ${dur(a.sec||0)}</h4>${answers||'<p class="small">Aucune réponse enregistrée.</p>'}${events}`}).join('')+
    Object.keys(archives).map(s=>(archives[s]||[]).map((a,i)=>`<h4>Ancienne évaluation archivée · étape ${s} · ${a.bon==null?'résultat incomplet':a.bon+'/'+(a.n||'?')+' · '+nf(a.note||0)+' / 20'} · ${dur(a.sec||0)}</h4>`).join('')).join('');
-  const activeStage=data.evaluation.etape,activeEval=ev[activeStage],evDone=bilan.terminees,evExits=bilan.zerosSortie,activeProgress=activeEval?Object.keys(activeEval.reponses||{}).length+'/'+(data.labels[activeStage]||[]).length:'0/'+(data.labels[activeStage]||[]).length;
+  const ctl=r.controles||{},ctlRows=Object.keys(ctl).map(s=>{const a=ctl[s];if(!a)return'';const answered=Object.keys(a.reponses||{}).length,zeros=a.zerosSortie||0;
+    const answers=Object.keys(a.reponses||{}).sort((x,y)=>+x-+y).map(q=>`<div><b>Q${q} :</b> ${esc(a.reponses[q]||'(vide)')}${a.fermees&&a.fermees[q]?' · <b style="color:var(--bad)">0 automatique (page quittée plus de 2 s)</b>':''}</div>`).join('');
+    const events=(a.sorties||[]).map(x=>`<div class="small">${esc(x.date)} · sortie Q${x.question} · ${x.statut==='penalite'?'zéro appliqué':x.statut==='retour_rapide'?'retour en moins de 2 s · aucune pénalité':x.statut==='en_attente'?'en vérification':x.statut==='reponse_enregistree'?'réponse enregistrée avant traitement':'événement consigné'}</div>`).join('');
+    return `<h4>Contrôle noté · étape ${s} · ${answered}/${a.n} questions${a.terminee?' · note '+nf(a.note)+' / 20':''} · ${a.bon} bonnes · ${a.faux} mauvaises · ${zeros} zéro(s) sortie · ${dur(a.sec||0)}</h4>${answers||'<p class="small">Aucune réponse enregistrée.</p>'}${events}`}).join('');
+   const activeStage=etapeCourante(r,ev),activeEval=ev[activeStage],evDone=bilan.terminees,evExits=bilan.zerosSortie,activeProgress=activeEval?Object.keys(activeEval.reponses||{}).length+'/'+(data.labels[activeStage]||[]).length:'0/'+(data.labels[activeStage]||[]).length;
   const suivi=`${lab[0]} · ${cur?NOMS[cur].replace(' · ',' ').split(' ').slice(0,2).join(' '):'parcours terminé'} · évaluations ${evDone}/5${bilan.note!=null?' · note finale '+nf(bilan.note)+'/20':''}${activeEval&&!activeEval.terminee?' · étape '+activeStage+' '+activeProgress:''} · zéros sortie ${evExits}`;
-  return `<tr><td class="who"><b>${esc(r.prenom)} ${esc(r.nom)}</b><span>${esc(r.classe)} · ${esc(r.identifiant||'sans compte')}</span></td>${cells.join('')}<td class="c"><b>${r.moy!=null?nf(r.moy):'—'}</b></td><td class="c small">${e[0]} / ${e[1]} / ${e[2]}</td>
-  <td><span class="tag ${lab[1]}">${lab[0]}</span><div class="small">${esc(suivi.replace(lab[0]+' · ','').replace('· évaluations','· évaluations'))}</div><details><summary class="small">Réponses et événements</summary>${evRows||'<p class="small">Aucune réponse enregistrée.</p>'}</details></td><td class="act"><button data-id="${esc(r.id)}">${pending===r.id?'Confirmer ?':'Réinitialiser'}</button></td></tr>`}).join(''):'<tr><td colspan="10">Aucun élève connecté pour l\'instant.</td></tr>';
+  const entT=[1,2,3,4].map(s=>{const t=r.entrainement&&r.entrainement[s];return t?'Étape '+s+' : série '+t.serie+', '+t.faits+'/10 faites, '+t.ok+' bonnes':'Étape '+s+' : non commencée'}).join(' · ');
+  return `<tr><td class="who"><b>${esc(r.prenom)} ${esc(r.nom)}</b><span>${esc(r.classe)} · ${esc(r.identifiant||'sans compte')}</span></td>${cells.join('')}<td class="c"><b>${r.moy!=null?nf(r.moy):'—'}</b></td><td class="c small" title="${esc(entT)}">${e[0]} / ${e[1]} / ${e[2]}</td>
+  <td><span class="tag ${lab[1]}">${lab[0]}</span><div class="small">${esc(suivi.replace(lab[0]+' · ','').replace('· évaluations','· évaluations'))}</div><details><summary class="small">Réponses et événements</summary>${ctlRows}${evRows||'<p class="small">Aucune réponse enregistrée.</p>'}</details></td><td class="act"><button data-id="${esc(r.id)}">${pending===r.id?'Confirmer ?':'Réinitialiser'}</button></td></tr>`}).join(''):'<tr><td colspan="10">Aucun élève connecté pour l\'instant.</td></tr>';
  txt='Classe\tNom\tPrénom\tÉtape 1\tÉtape 2\tÉtape 3\tÉtape 4\tÉval finale\tMoyenne /20\n'+lines.join('\n');renderAn(rows)}
 function renderAn(rows){let h='';for(let k=1;k<=5;k++){const ok=rows.filter(r=>r.et[k]);if(!ok.length){h+=`<div class="an"><h2>${NOMS[k]}</h2><p class="small">Aucun élève n'a encore validé cette étape.</p></div>`;continue}
   const avg=ok.reduce((s,r)=>s+r.et[k].note,0)/ok.length;
-  h+=`<div class="an"><h2>${NOMS[k]} <span class="small">· ${ok.length} élève(s) · moyenne ${nf(avg)} / 20</span></h2>`+data.labels[k].map((l,i)=>{const p=Math.round(ok.reduce((s,r)=>s+(r.et[k].quiz[i]?1:0),0)/ok.length*100),col=p>=70?'var(--ok)':p>=50?'#d99a00':'var(--bad)';
-   return `<div class="ar"><span>Q${i+1} · ${esc(l)}</span><i><b style="width:${p}%;background:${col}"></b></i><b>${p} %</b></div>`}).join('')+'</div>'}
- $('#vAn').innerHTML=h+'<p class="small">Les questions en rouge (moins de 50 % de réussite) sont à reprendre en classe.</p>'}
+  h+=`<div class="an"><h2>${NOMS[k]} <span class="small">· ${ok.length} élève(s) · moyenne ${nf(avg)} / 20</span></h2>`+(data.analyse&&data.analyse[k]||[]).map(a=>{const p=Math.round(a.ok/a.n*100),col=p>=70?'var(--ok)':p>=50?'#d99a00':'var(--bad)';
+   return `<div class="ar"><span>${esc(a.l)} <span class="small">(${a.n} q.)</span></span><i><b style="width:${p}%;background:${col}"></b></i><b>${p} %</b></div>`}).join('')+'</div>'}
+ $('#vAn').innerHTML=h+'<p class="small">Analyse par notion sur les évaluations de 20 questions : les notions en rouge (moins de 50 % de réussite) sont à reprendre en classe.</p>'}
 function renderAccounts(){const body=$('#accountsBody');if(!body)return;
  body.innerHTML=accounts.map(a=>`<tr data-id="${esc(a.id)}"><td><input data-field="nom" aria-label="Nom de ${esc(a.prenom)}" value="${esc(a.nom)}"><input data-field="prenom" aria-label="Prénom" value="${esc(a.prenom)}"><input data-field="classe" aria-label="Classe" value="${esc(a.classe)}"></td>
  <td><input data-field="identifiant" aria-label="Identifiant" value="${esc(a.identifiant||'')}"></td><td><input data-field="password" type="password" autocomplete="new-password" placeholder="${a.compteActif?'Conserver':'Définir (8 caractères min.)'}" minlength="8"></td>
  <td><button data-account-save>Enregistrer</button> <button data-account-disable>${a.compteActif?'Désactiver':'Supprimer'}</button></td></tr>`).join('')||'<tr><td colspan="4">Aucun compte élève pour le moment.</td></tr>'}
 async function refreshAccounts(){try{const r=await call('comptesEleves',pwd);if(r.erreur)throw new Error(r.erreur);accounts=r.eleves;renderAccounts()}
  catch(e){$('#accountMsg').textContent=e.message||'Chargement des comptes impossible.'}}
-async function evalAction(action){const b=$('#evalInfo');b.textContent='Mise à jour…';
- try{const r=await call('piloterEvaluation',pwd,action);if(r.erreur)throw new Error(r.erreur);await load()}
- catch(e){b.textContent=e.message||'Commande impossible.'}}
+const ICONES={
+ 1:'<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="4" y="6" width="28" height="24" rx="5"/><text x="18" y="24" text-anchor="middle" font-size="15" font-weight="800" stroke="none" fill="currentColor" font-family="monospace">01</text></svg>',
+ 2:'<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 12h24l-6-6M31 24H7l6 6"/></svg>',
+ 3:'<svg viewBox="0 0 36 36" aria-hidden="true"><polygon points="18,3 31,10.5 31,25.5 18,33 5,25.5 5,10.5"/><text x="18" y="23.5" text-anchor="middle" font-size="15" font-weight="800" stroke="none" fill="currentColor" font-family="monospace">F</text></svg>',
+ 4:'<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M4 31v-7h7v-7h7v-7h7v-7h7"/><path d="M4 31h28" opacity=".5"/></svg>',
+ 5:'<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 33V4"/><path d="M8 6h21l-5 6.5 5 6.5H8z"/></svg>'};
+const NOM_ETAPE={1:'Bits et octets',2:'Binaire ↔ décimal',3:'Hexadécimal',4:'Capacité et CAN',5:'Bilan'};
+function etapeCourante(r,ev){const c=data.classesEval&&data.classesEval[r.classe];if(!c)return 0;for(let k=1;k<=5;k++)if(c.etapes[k-1].actif&&!(ev[k]&&ev[k].terminee))return k;return 0}
+function renderEvalClasse(){const box=$('#evalClasse'),titre=$('#evalClasseTitre'),cl=$('#cls').value,all=data.classesEval||{};
+ if(!cl){titre.textContent='Aucune classe sélectionnée : choisis une classe dans la liste en haut de la page pour piloter ses évaluations. Vue d’ensemble :';
+  box.innerHTML='<div class="scroll"><table><thead><tr><th>Classe</th><th class="c">Élèves</th>'+[1,2,3,4,5].map(k=>`<th class="c">Étape ${k}</th>`).join('')+'</tr></thead><tbody>'+Object.keys(all).sort().map(c=>`<tr><td><b>${esc(c)}</b></td><td class="c">${all[c].effectif}</td>${all[c].etapes.map(s=>`<td class="c"><span class="tag ${s.actif?'t-run':'t-new'}">${s.actif?'🔓 activée':'🔒 désactivée'}</span></td>`).join('')}</tr>`).join('')+'</tbody></table></div>';return}
+ const info=all[cl];if(!info){box.innerHTML='<p class="small">Classe inconnue.</p>';return}
+ const now=data.now+(Date.now()-(window.t0||Date.now())),eleves=data.rows.filter(r=>r.classe===cl),n=info.effectif,enLigne=eleves.filter(r=>now-r.der<=120000).length;
+ titre.innerHTML=`Classe <b>${esc(cl)}</b> · ${n} élève(s) · ${enLigne} en ligne. Les réglages ci-dessous ne concernent que cette classe.`;
+ const pret=k=>k>4?null:eleves.filter(r=>{const t=r.entrainement&&r.entrainement[k];return t&&Math.max(t.ok,...(t.historique||[]).map(h=>h.ok))>=data.seuil}).length;
+ box.innerHTML='<div class="tiles">'+[1,2,3,4,5].map(k=>{const t=info.etapes[k-1],p=pret(k);
+  return `<div class="tile ${t.actif?'on':'off'}"><div class="tico">${ICONES[k]}</div><b>Étape ${k}</b><span class="small">${NOM_ETAPE[k]}</span>
+  <span class="tag ${t.actif?'t-run':'t-new'}">${t.actif?'🔓 Activée':'🔒 Désactivée'}</span>
+  <span class="small">${p==null?'Bilan de la séquence':'Entraînement validé : '+p+' / '+n}</span>
+  <span class="small">${t.actif||t.commencees?'Évaluation : '+t.commencees+' commencée(s), '+t.terminees+' / '+n+' terminée(s)':'Évaluation non commencée'}</span>
+  <button class="${t.actif?'dg':'go'}" role="switch" aria-checked="${t.actif}" aria-label="Évaluation de l’étape ${k} pour la classe ${esc(cl)} : ${t.actif?'activée':'désactivée'}" data-etape="${k}">${t.actif?'Verrouiller':'Débloquer'}</button>
+  ${t.actif&&t.commencees>t.terminees?`<button class="sm" data-cloture="${k}" title="Termine les évaluations commencées et non finies (questions sans réponse = zéro)">Clôturer les retardataires</button>`:''}</div>`}).join('')+'</div>'+
+  (info.etapes.some(t=>t.actif)?`<p style="margin:10px 0 0"><button class="dg" data-tout="1">Tout verrouiller pour ${esc(cl)}</button></p>`:'')}
+const evalMsg=t=>{$('#evalMsg').textContent=t};
+$('#evalClasse').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const cl=$('#cls').value;if(!cl||!data.classesEval||!data.classesEval[cl])return;const info=data.classesEval[cl],n=info.effectif;
+ try{
+  if(b.dataset.etape){const k=+b.dataset.etape,t=info.etapes[k-1],actif=!t.actif;
+   if(actif&&k<5){const p=data.rows.filter(r=>r.classe===cl&&r.entrainement&&r.entrainement[k]&&Math.max(r.entrainement[k].ok,...(r.entrainement[k].historique||[]).map(h=>h.ok))>=data.seuil).length;
+    if(p<n&&!confirm('Seulement '+p+' élève(s) sur '+n+' ont validé l’entraînement de l’étape '+k+'. Débloquer quand même l’évaluation pour la classe '+cl+' ?'))return}
+   if(!actif&&t.commencees>t.terminees&&!confirm('Des élèves de '+cl+' sont en cours d’évaluation : ils seront mis en pause et reprendront là où ils en étaient au prochain déblocage. Verrouiller l’étape '+k+' ?'))return;
+   evalMsg('Mise à jour…');const r=await call('evaluationClasse',pwd,cl,k,actif);if(r.erreur)throw new Error(r.erreur);evalMsg('Étape '+k+(actif?' débloquée':' verrouillée')+' pour la classe '+cl+'.')}
+  else if(b.dataset.cloture){const k=+b.dataset.cloture;if(!confirm('Clôturer l’étape '+k+' pour les élèves de '+cl+' qui l’ont commencée sans la terminer ? Leurs questions sans réponse compteront zéro.'))return;
+   evalMsg('Clôture…');const r=await call('cloturerEtapeClasse',pwd,cl,k);if(r.erreur)throw new Error(r.erreur);evalMsg(r.clotures+' élève(s) clôturé(s) pour l’étape '+k+'.')}
+  else if(b.dataset.tout){if(!confirm('Verrouiller toutes les évaluations de la classe '+cl+' ?'))return;evalMsg('Mise à jour…');const r=await call('verrouillerClasse',pwd,cl);if(r.erreur)throw new Error(r.erreur);evalMsg('Toutes les évaluations de '+cl+' sont verrouillées.')}
+  await load()}catch(err){evalMsg(err.message||'Commande impossible.')}});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));const an=b.dataset.tab==='analyse';$('#vAn').hidden=!an;$('#vSuivi').hidden=an});
 $('#copyE').onclick=async()=>{try{await navigator.clipboard.writeText(txt);$('#copyE').textContent='Copié !'}catch(e){$('#copyE').textContent='Copie impossible ici'}setTimeout(()=>$('#copyE').textContent='Copier le tableau (Pronote ou tableur)',1800)};
 $('#libre').onclick=async()=>{await call('etapesLibres',pwd,!data.libres);load()};
@@ -163,7 +205,8 @@ $('#proj').onclick=()=>{document.body.classList.toggle('proj');$('#proj').textCo
 $('#tb').addEventListener('click',async e=>{const b=e.target.closest('button[data-id]');if(!b)return;const id=b.dataset.id;
  if(pending!==id){pending=id;render();setTimeout(()=>{if(pending===id){pending=null;render()}},6000);return}
  pending=null;b.disabled=true;b.textContent='…';await call('reinitialiser',pwd,id);load()});
-$('#evalOpen').onclick=()=>evalAction('demarrer');$('#evalNext').onclick=()=>evalAction('suivante');$('#evalStop').onclick=()=>evalAction('suspendre');
+const setCfg=async o=>{$('#cfgMsg').textContent='Enregistrement…';try{const r=await call('reglerEvaluation',pwd,o);if(r.erreur)throw new Error(r.erreur);$('#cfgMsg').textContent='Réglage enregistré.';await load()}catch(e){$('#cfgMsg').textContent=e.message||'Réglage impossible.'}};
+$('#cfgCompte').onchange=()=>setCfg({EVAL_COMPTE:$('#cfgCompte').value});$('#cfgValeurs').onchange=()=>setCfg({EVAL_VALEURS:$('#cfgValeurs').value});$('#cfgLibre').onchange=()=>setCfg({CONTROLE_LIBRE:$('#cfgLibre').value});
 $('#newAccount').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f).entries());$('#accountMsg').textContent='Création…';
  try{const r=await call('creerCompteEleve',pwd,d.nom,d.prenom,d.classe,d.identifiant,d.motDePasse);if(r.erreur)throw new Error(r.erreur);
   f.reset();$('#accountMsg').textContent='Compte enregistré.';await refreshAccounts();await load()}
