@@ -73,6 +73,11 @@ ol.rv{padding-left:20px;display:grid;gap:10px}ol.rv li{border-left:5px solid var
 .dots i.y{background:var(--ok)}.dots i.n{background:var(--bad)}.fb.ia{background:var(--acs);color:var(--ink);border:1px solid var(--acc);margin-top:8px}.fb.ia b{display:block;color:var(--acc);margin-bottom:2px}.fb.ia span{white-space:normal}
 .sti{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:12px 0}.sti div{background:#fff7e0;color:#2b2200;border-left:5px solid var(--on);border-radius:10px;padding:10px 14px}.sti b{display:block;color:#8a5a00}
 @media (prefers-color-scheme:dark){.sti div{background:#2f2810;color:#f6e9bd}.sti b{color:#f2c14e}}
+.chrono{display:inline-flex;align-items:center;gap:8px;font:800 24px "JetBrains Mono",monospace;background:var(--acs);color:var(--acc);border:2px solid var(--acc);border-radius:12px;padding:4px 14px;margin:6px 0}
+.chrono.mid{background:#fff3d6;color:#8a5a00;border-color:var(--on)}.chrono.low{background:var(--bads);color:var(--bad);border-color:var(--bad);animation:blk 1s infinite}
+@keyframes blk{50%{opacity:.6}}
+@media (prefers-color-scheme:dark){.chrono.mid{background:#3a2f0f;color:#f2c14e}}
+@media (prefers-reduced-motion:reduce){.chrono.low{animation:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -105,7 +110,7 @@ ol.rv{padding-left:20px;display:grid;gap:10px}ol.rv li{border-left:5px solid var
     <div class="rail" id="rail"></div>
     <section class="panel" id="classEvaluation">
       <p class="k">Mode évaluation · piloté par le professeur</p><h2 style="font-size:22px">Évaluation par étape · 20 questions personnelles</h2>
-      <p class="note" id="evalStatus">Le professeur ouvre chaque étape pour ta classe : tu passes les 20 questions de l’étape (une par page), puis tu attends son feu vert pour la suivante. Toute ta classe avance ensemble.</p>
+      <p class="note" id="evalStatus">Le professeur ouvre chaque étape pour ta classe : tu as 25 minutes pour les 20 questions de l’étape (une par page), puis tu attends son feu vert pour la suivante. Toute ta classe avance ensemble.</p>
       <button class="go" id="evalStart">Ouvrir l’évaluation</button>
     </section>
     <div id="view"></div>
@@ -362,7 +367,7 @@ $('#rail').onclick=e=>{const b=e.target.closest('.stp');if(b){cur=+b.dataset.k;r
 function renderCtl(){const c=$('#ctl');if(!c)return;const k=cur,n=ME.etapes.notes[k];
  if(done(k)){c.innerHTML=`<p><b style="color:var(--ok)">Étape validée.</b> Score : ${n?n.bon+' / '+n.n:''} (note de ${n?String(n.note).replace('.',','):'–'} / 20).</p><button id="ctlRev">Revoir la correction</button>`;$('#ctlRev').onclick=()=>review(k);return}
  const prete=ME.libre||(Number(ME.etapes.exoVerifie&&ME.etapes.exoVerifie[k])||0)>=SEUIL();
- let h=`<div class="box"><b class="t">Une évaluation de 20 questions, lancée par ton professeur</b>Quand il ouvre l’étape ${k} pour ta classe, tous les élèves de ta classe passent l’évaluation en même temps : 20 questions <b>personnelles</b> (tes nombres ne sont pas ceux de ton voisin), affichées une par page (« Question 5/20 »), avec une réponse définitive et sans retour en arrière. À la fin de l’étape, tu attends que le professeur la valide et débloque la suivante : tout le monde avance ensemble.<br><b>Si tu quittes la page plus de 2 secondes, la question affichée est notée zéro.</b></div>
+ let h=`<div class="box"><b class="t">Une évaluation de 20 questions, lancée par ton professeur</b>Quand il ouvre l’étape ${k} pour ta classe, tous les élèves de ta classe passent l’évaluation en même temps : 20 questions <b>personnelles</b> (tes nombres ne sont pas ceux de ton voisin), affichées une par page (« Question 5/20 »), avec une réponse définitive et sans retour en arrière. À la fin de l’étape, tu attends que le professeur la valide et débloque la suivante : tout le monde avance ensemble.<br><b>Si tu quittes la page plus de 2 secondes, la question affichée est notée zéro.</b><br><b>Chaque évaluation dure 25 minutes</b> à partir de l’ouverture de l’étape par ton professeur (33 min 20 s avec tiers-temps) : le chronomètre s’affiche en haut de chaque question, avec une alerte à 5 minutes et à 1 minute. À la fin du temps, les questions sans réponse valent zéro.</div>
  <p class="note">${k<5?'Entraîne-toi d’abord dans la section précédente : plus tu as de bonnes réponses sur 10, mieux tu es préparé.':'Cette étape clôt l’évaluation de classe.'}</p><button class="go" id="goEval">Aller au panneau d’évaluation</button>`;
  if(ME.controleLibre&&k<5)h+=`<hr><p class="note">Le professeur a aussi autorisé un contrôle autonome de cette étape (20 questions, une seule tentative).</p><button id="ctlGo" ${prete&&online?'':'disabled'}>Passer le contrôle autonome de l’étape ${k}</button>`;
  c.innerHTML=h;$('#goEval').onclick=()=>$('#classEvaluation').scrollIntoView({behavior:'smooth',block:'center'});if($('#ctlGo'))$('#ctlGo').onclick=()=>openQuiz(k)}
@@ -378,7 +383,7 @@ function renderAll(){renderRail();const k=cur,t=T[k];
 function openQuiz(k){clearInterval(evalPoll);evalPoll=null;evalMode='notee';evalK=k;evalStage=k;evalQuestionIndex=0;evalNotice='';quizSent=true;
  $('#ov').classList.add('on');
  $('#ovb').innerHTML=`<p class="note" style="margin:0">Étape ${k} · ${esc(T[k].t)}</p><h2 style="font-size:26px;margin:4px 0 6px">Contrôle noté · 20 questions</h2>
- <div class="warn"><b>Règles du contrôle</b><br>• Une seule question par page : « Question 1/20 », « Question 2/20 »…<br>• Ta réponse est définitive dès que tu cliques sur « Valider et continuer » : aucun retour en arrière.<br>• Si tu quittes la page (autre onglet, autre fenêtre, fenêtre réduite) <b>plus de 2 secondes</b>, la question affichée est notée zéro. Un retour en moins de 2 secondes n’est pas pénalisé.<br>• Tes réponses sont enregistrées une par une ; la note est calculée sur 20 questions.</div>
+ <div class="warn"><b>Règles du contrôle</b><br>• Une seule question par page : « Question 1/20 », « Question 2/20 »…<br>• Ta réponse est définitive dès que tu cliques sur « Valider et continuer » : aucun retour en arrière.<br>• <b>Durée : 25 minutes</b> à partir de l’affichage de la première question (33 min 20 s avec tiers-temps). Le temps est compté par le serveur : recharger la page ou se reconnecter ne le remet pas à zéro. Quand il est écoulé, plus aucune réponse n’est acceptée et les questions sans réponse valent zéro.<br>• Si tu quittes la page (autre onglet, autre fenêtre, fenêtre réduite) <b>plus de 2 secondes</b>, la question affichée est notée zéro. Un retour en moins de 2 secondes n’est pas pénalisé.<br>• Tes réponses sont enregistrées une par une ; la note est calculée sur 20 questions.</div>
  <p class="note">Pour les nombres décimaux, la virgule ou le point sont acceptés ; en binaire, écris les bits sans espace.</p>
  <p class="row"><button class="go" id="qStart">Commencer le contrôle</button><button id="qBack">Retour au cours</button></p>`;
  $('#qBack').onclick=()=>$('#ov').classList.remove('on');
@@ -386,7 +391,21 @@ function openQuiz(k){clearInterval(evalPoll);evalPoll=null;evalMode='notee';eval
 let evalQuestionIndex=0,evalStage=0,evalPoll=null,evalSubmitting=false,evalClosed=false;
 let evalExitId=null,evalExitTimer=null,evalExitRequest=false,evalNotice='';
 let evalMode='classe',evalK=0,lastReturn=0;const evalArgs=()=>evalMode==='notee'?['notee',evalK]:(evalStage?['classe',evalStage]:[]);
-function evaluationWait(message){const notee=evalMode==='notee',close=evalQuestionIndex===0?'<p><button id="evalClose">Retour au cours</button></p>':'';
+/* ---- chronomètre : le temps est géré par le serveur ; la page ne fait que l'afficher à partir du temps restant reçu ---- */
+let evalDeadline=0,evalChronoTimer=null,evalTimeUp=false;
+const pause=ms=>new Promise(r=>setTimeout(r,ms)),pad2=n=>String(n).padStart(2,'0'),fmtMs=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return pad2(Math.floor(s/60))+':'+pad2(s%60)};
+function clearChrono(){clearInterval(evalChronoTimer);evalChronoTimer=null}
+function startChrono(restantMs){clearChrono();if(restantMs==null)return;evalDeadline=performance.now()+restantMs;
+ const tick=()=>{const el=$('#evalChrono'),al=$('#evalAlerte');if(!el){clearChrono();return}
+  const left=evalDeadline-performance.now(),s=left/1000;
+  el.textContent='⏱ '+fmtMs(left);el.className='chrono'+(s<=60?' low':s<=300?' mid':'');
+  if(al)al.textContent=s<=0?'':s<=60?'Dernière minute : valide ta réponse !':s<=300?'Attention : il te reste 5 minutes.':'';
+  if(left<=0){clearChrono();finTemps()}};
+ tick();evalChronoTimer=setInterval(tick,250)}
+async function finTemps(){evalTimeUp=true;evalQuestionIndex=0;evalClosed=true;
+ evaluationWait('Temps écoulé ! Enregistrement de tes réponses : les questions sans réponse valent zéro.');
+ await pause(Math.random()*3000);await pollEvaluation()}
+function evaluationWait(message){clearChrono();const notee=evalMode==='notee',close=evalQuestionIndex===0?'<p><button id="evalClose">Retour au cours</button></p>':'';
  $('#ovb').innerHTML=`<p class="note">${notee?'Contrôle noté · étape '+evalK:'Évaluation de classe'+(evalStage?' · étape '+evalStage:'')}</p><h2 style="font-size:26px;margin:6px 0">${notee?'Vérification en cours':'En attente du professeur'}</h2><p>${esc(message||(notee?'Chargement de la question…':'L’étape suivante restera verrouillée jusqu’à son autorisation.'))}</p>${close}`;
  if(close&&$('#evalClose'))$('#evalClose').onclick=()=>{clearInterval(evalPoll);evalPoll=null;$('#ov').classList.remove('on')}}
 function evaluationForm(r){
@@ -395,14 +414,17 @@ function evaluationForm(r){
   :`<input class="ans" name="evalAnswer" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="${r.t==='bin'?'bits':r.t==='hex'?'hexa':'nombre'}">`;
  const pct=Math.round((r.question-1)/r.total*100);
  box.innerHTML=`${evalNotice?`<div class="warn">${esc(evalNotice)}</div>`:''}<div class="warn stk"><b>${notee?'Contrôle noté':'Évaluation'} en cours.</b> Si tu quittes cette page (autre onglet, autre fenêtre, fenêtre réduite) plus de 2 secondes, la question affichée est notée zéro. Aucun retour en arrière n’est possible.</div>
-  <p class="note">${notee?'Contrôle noté':'Évaluation de classe'} · Étape ${r.etape} · <b>Question ${r.question}/${r.total}</b></p><div class="pg" aria-hidden="true"><i style="width:${pct}%"></i></div><h2 style="font-size:24px;margin:10px 0">${esc(r.q)}</h2>
+  <p class="note">${notee?'Contrôle noté':'Évaluation de classe'} · Étape ${r.etape} · <b>Question ${r.question}/${r.total}</b></p><div class="pg" aria-hidden="true"><i style="width:${pct}%"></i></div>${r.tempsRestant!=null?`<p class="chrono" id="evalChrono" role="timer" aria-label="Temps restant"></p><p class="note" id="evalAlerte" role="status" aria-live="polite"></p>`:''}<h2 style="font-size:24px;margin:10px 0">${esc(r.q)}</h2>
   <form class="quiz" id="evalForm">${answer}<p class="row"><button class="go" type="submit" id="evalSend">${notee?'Valider et continuer':'Enregistrer ma réponse'}</button></p><p class="msg" id="evalMsg" aria-live="polite"></p></form>`;
- evalNotice='';evalMode=notee?'notee':'classe';evalStage=r.etape;evalQuestionIndex=r.question;evalClosed=false;evalSubmitting=false;
+ evalNotice='';evalMode=notee?'notee':'classe';evalStage=r.etape;evalQuestionIndex=r.question;evalClosed=false;evalSubmitting=false;evalTimeUp=false;
+ if(r.tempsRestant!=null)startChrono(r.tempsRestant);else clearChrono();
  $('#evalForm').onsubmit=async ev=>{ev.preventDefault();if(evalSubmitting)return;
   const field=$('#evalForm').elements.evalAnswer,value=field.type==='radio'?($('#evalForm').querySelector('input:checked')||{}).value:field.value;
   if(!value){$('#evalMsg').textContent='Saisis une réponse avant de continuer.';return}
   evalSubmitting=true;$('#evalSend').disabled=true;$('#evalMsg').textContent='Enregistrement côté serveur…';
-  try{const saved=await call('enregistrerReponseEvaluation',ME.token,r.question,value,...evalArgs());if(saved.erreur)throw new Error(saved.erreur);
+  try{const saved=await call('enregistrerReponseEvaluation',ME.token,r.question,value,...evalArgs());
+   if(saved&&saved.tempsEcoule){evalSubmitting=false;await finTemps();return}
+   if(saved.erreur)throw new Error(saved.erreur);
    if(saved.etapeTerminee){evalQuestionIndex=0;clearInterval(evalPoll);evalPoll=null;
     if(notee){ME.etapes.done=saved.done||ME.etapes.done;ME.etapes.notes[saved.etape]={note:saved.note,bon:saved.bon,n:saved.total};await review(saved.etape)}
     else await review(saved.etape,'evaluation')}
@@ -415,7 +437,9 @@ async function pollEvaluation(){
   const r=await call('evaluationQuestion',ME.token,...evalArgs());
   if(r.erreur)throw new Error(r.erreur);
   if(r.penalites&&r.penalites.length)evalNotice='Page quittée plus de 2 secondes : la question '+r.penalites.join(', ')+' a été notée zéro.';
+  if(r.active===false&&r.tempsEcoule&&!r.terminee){clearChrono();evalTimeUp=false;evalQuestionIndex=0;evalStage=r.etape||evalStage;evaluationWait('Le temps de cette étape est écoulé : tu ne peux plus la passer. Ton professeur peut la rouvrir si besoin.');return}
   if(r.terminee){clearInterval(evalPoll);evalPoll=null;evalQuestionIndex=0;evalStage=r.etape;
+   if(r.tempsEcoule){clearChrono();evalTimeUp=false;evaluationWait('Temps écoulé : les questions sans réponse valent zéro. Ta note est calculée sur 20 et ta correction arrive.');await pause(2200)}
    if(r.mode==='notee'){ME.etapes.done=r.done||ME.etapes.done;ME.etapes.notes[r.etape]={note:r.note,bon:r.bon,n:r.total};await review(r.etape);return}
    await review(r.etape,'evaluation');renderAll();return}
   if(r.attenteConfirmation&&r.eventId){
@@ -434,7 +458,7 @@ async function pollEvaluation(){
    evalQuestionIndex=0;evalStage=r.etape||evalStage;$('#evalStatus').textContent=r.etape?'Étape '+r.etape+' · attente de la classe ou du professeur.':'En attente de l’ouverture par le professeur.';
    if($('#ov').classList.contains('on'))evaluationWait(r.etapeTerminee?'Étape '+r.etape+' terminée. La classe attend le déblocage de l’étape suivante.':'Le professeur n’a pas encore ouvert une étape.');
   }
- }catch(err){if($('#ov').classList.contains('on'))evaluationWait(err.message||'Connexion au serveur interrompue. Réessaie dans quelques secondes.')}
+ }catch(err){if($('#ov').classList.contains('on'))evaluationWait(err.message||'Connexion au serveur interrompue. Réessaie dans quelques secondes.');if(evalTimeUp)setTimeout(pollEvaluation,2500)}
 }
 async function openEvaluation(){
  quizSent=true;evalMode='classe';evalK=0;evalStage=0;$('#ov').classList.add('on');evalQuestionIndex=0;evalNotice='';evaluationWait('Vérification des droits et de l’étape actuellement débloquée.');

@@ -46,6 +46,7 @@ body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj
 .tile b{font-family:"Archivo Black",Archivo,sans-serif;font-weight:400;font-size:17px;color:var(--ink)}
 .tico svg{width:38px;height:38px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tile.on .tico{color:var(--ok)}
 .tile button{margin-top:4px;min-height:38px;padding:4px 14px}.tile button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.t-time{background:#fbe1dc;color:#b2261a}.chrono-live{font:800 15px "JetBrains Mono",monospace}.chrono-live.over{color:#b2261a}
 </style>
 </head>
 <body>
@@ -78,6 +79,7 @@ body.proj{font-size:20px}body.proj table{font-size:20px}body.proj .act,body.proj
       <p class="small" id="evalClasseTitre"></p>
       <div id="evalClasse"></div>
       <p class="small" id="evalMsg" aria-live="polite"></p>
+      <div id="evalSuivi"></div>
       <p class="small">Chaque étape est activée ou désactivée <b>indépendamment</b>, pour la classe sélectionnée uniquement : les autres classes ne sont jamais modifiées. Débloque une étape quand la classe est prête (l’entraînement validé par les élèves est indiqué) : tous les élèves de la classe passent alors la même évaluation en même temps, et ceux qui ont terminé attendent. Tu peux re-verrouiller une étape à tout moment : les élèves en cours sont mis en pause et reprennent ensuite à la même question.</p>
       <div class="ctl" style="margin-top:8px">
         <label class="small">Résultats de l’évaluation<br><select id="cfgCompte"><option value="OUI">comptés dans les notes</option><option value="NON">non comptés</option></select></label>
@@ -117,7 +119,7 @@ const NOMS={1:'Étape 1 · Bits et numération',2:'Étape 2 · Binaire ↔ déci
 let pwd='',data=null,timer=null,pending=null,txt='',accounts=[];
 try{pwd=sessionStorage.getItem('bin-pwd')||''}catch(e){}
 const lvl=n=>n==null?'n-no':n>=14?'n-hi':n>=10?'n-mid':'n-lo',dur=s=>s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s';
-async function load(){try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);data=r;render();$('#upd').textContent='Mis à jour à '+new Date().toLocaleTimeString('fr-FR')}
+async function load(){try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);data=r;fetchPerf=performance.now();render();$('#upd').textContent='Mis à jour à '+new Date().toLocaleTimeString('fr-FR')}
  catch(e){$('#upd').textContent='Connexion perdue, nouvel essai…';if(/Mot de passe/.test(e.message||'')){clearInterval(timer);$('#app').hidden=true;$('#loginBox').hidden=false;$('#lmsg').textContent=e.message}}}
 function render(){if(!data)return;const now=data.now+(Date.now()-(window.t0||Date.now())),sel=$('#cls'),c=sel.value,classes=[...new Set(data.rows.map(r=>r.classe))].sort();
  if(sel.options.length-1!==classes.length){sel.innerHTML='<option value="">Toutes les classes</option>'+classes.map(k=>`<option>${esc(k)}</option>`).join('');sel.value=c}
@@ -169,22 +171,49 @@ const ICONES={
  5:'<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 33V4"/><path d="M8 6h21l-5 6.5 5 6.5H8z"/></svg>'};
 const NOM_ETAPE={1:'Bits et octets',2:'Binaire ↔ décimal',3:'Hexadécimal',4:'Capacité et CAN',5:'Bilan'};
 function etapeCourante(r,ev){const c=data.classesEval&&data.classesEval[r.classe];if(!c)return 0;for(let k=1;k<=5;k++)if(c.etapes[k-1].actif&&!(ev[k]&&ev[k].terminee))return k;return 0}
+const fmtMs=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+let suiviK=0,fetchPerf=performance.now();
+const liveSpan=(ms,run)=>`<span class="chrono-live" data-rest="${Math.round(ms)}" data-run="${run?1:0}">⏱ ${fmtMs(ms)}</span>`;
+const restantMs=(t,tiers)=>t&&t.chrono?(t.chrono.fin?0:(tiers?data.dureeTiers:data.dureeEval)+t.chrono.extra-t.chrono.ecoule):null;
 function renderEvalClasse(){const box=$('#evalClasse'),titre=$('#evalClasseTitre'),cl=$('#cls').value,all=data.classesEval||{};
  if(!cl){titre.textContent='Aucune classe sélectionnée : choisis une classe dans la liste en haut de la page pour piloter ses évaluations. Vue d’ensemble :';
-  box.innerHTML='<div class="scroll"><table><thead><tr><th>Classe</th><th class="c">Élèves</th>'+[1,2,3,4,5].map(k=>`<th class="c">Étape ${k}</th>`).join('')+'</tr></thead><tbody>'+Object.keys(all).sort().map(c=>`<tr><td><b>${esc(c)}</b></td><td class="c">${all[c].effectif}</td>${all[c].etapes.map(s=>`<td class="c"><span class="tag ${s.actif?'t-run':'t-new'}">${s.actif?'🔓 activée':'🔒 désactivée'}</span></td>`).join('')}</tr>`).join('')+'</tbody></table></div>';return}
- const info=all[cl];if(!info){box.innerHTML='<p class="small">Classe inconnue.</p>';return}
+  box.innerHTML='<div class="scroll"><table><thead><tr><th>Classe</th><th class="c">Élèves</th>'+[1,2,3,4,5].map(k=>`<th class="c">Étape ${k}</th>`).join('')+'</tr></thead><tbody>'+Object.keys(all).sort().map(c=>`<tr><td><b>${esc(c)}</b></td><td class="c">${all[c].effectif}</td>${all[c].etapes.map(s=>`<td class="c"><span class="tag ${s.actif?'t-run':'t-new'}">${s.actif?'🔓 activée':'🔒 désactivée'}</span></td>`).join('')}</tr>`).join('')+'</tbody></table></div>';$('#evalSuivi').innerHTML='';return}
+ const info=all[cl];if(!info){box.innerHTML='<p class="small">Classe inconnue.</p>';$('#evalSuivi').innerHTML='';return}
  const now=data.now+(Date.now()-(window.t0||Date.now())),eleves=data.rows.filter(r=>r.classe===cl),n=info.effectif,enLigne=eleves.filter(r=>now-r.der<=120000).length;
- titre.innerHTML=`Classe <b>${esc(cl)}</b> · ${n} élève(s) · ${enLigne} en ligne. Les réglages ci-dessous ne concernent que cette classe.`;
+ titre.innerHTML=`Classe <b>${esc(cl)}</b> · ${n} élève(s) · ${enLigne} en ligne. Les réglages ci-dessous ne concernent que cette classe. Chaque évaluation dure <b>25 minutes</b> (33 min 20 s en tiers-temps).`;
  const pret=k=>k>4?null:eleves.filter(r=>{const t=r.entrainement&&r.entrainement[k];return t&&Math.max(t.ok,...(t.historique||[]).map(h=>h.ok))>=data.seuil}).length;
- box.innerHTML='<div class="tiles">'+[1,2,3,4,5].map(k=>{const t=info.etapes[k-1],p=pret(k);
+ box.innerHTML='<div class="tiles">'+[1,2,3,4,5].map(k=>{const t=info.etapes[k-1],p=pret(k),rest=restantMs(t,false),ch=t.chrono;
+  const chronoHtml=ch&&(t.actif||ch.pause)&&!ch.fin?`<span class="small">${t.actif?'Temps restant':'En pause'} : ${liveSpan(rest,t.actif&&!ch.pause)}${ch.extra?' · +'+Math.round(ch.extra/60000)+' min ajoutées':''}</span>`:(t.actif&&ch&&ch.fin?'<span class="small"><b>Étape terminée</b></span>':'');
   return `<div class="tile ${t.actif?'on':'off'}"><div class="tico">${ICONES[k]}</div><b>Étape ${k}</b><span class="small">${NOM_ETAPE[k]}</span>
   <span class="tag ${t.actif?'t-run':'t-new'}">${t.actif?'🔓 Activée':'🔒 Désactivée'}</span>
   <span class="small">${p==null?'Bilan de la séquence':'Entraînement validé : '+p+' / '+n}</span>
-  <span class="small">${t.actif||t.commencees?'Évaluation : '+t.commencees+' commencée(s), '+t.terminees+' / '+n+' terminée(s)':'Évaluation non commencée'}</span>
+  <span class="small">${t.actif||t.commencees?'Évaluation : '+t.commencees+' commencée(s), '+t.terminees+' / '+n+' terminée(s)':'Évaluation non commencée'}</span>${chronoHtml}
   <button class="${t.actif?'dg':'go'}" role="switch" aria-checked="${t.actif}" aria-label="Évaluation de l’étape ${k} pour la classe ${esc(cl)} : ${t.actif?'activée':'désactivée'}" data-etape="${k}">${t.actif?'Verrouiller':'Débloquer'}</button>
+  ${t.actif&&ch&&!ch.fin?`<span class="row" style="gap:6px"><button class="sm" data-plus="${k}" title="Ajoute 5 minutes à toute la classe">+5 min</button><button class="sm dg" data-fin="${k}" title="Met le temps à zéro et clôture les élèves qui ont commencé">Terminer l’étape</button></span>`:''}
   ${t.actif&&t.commencees>t.terminees?`<button class="sm" data-cloture="${k}" title="Termine les évaluations commencées et non finies (questions sans réponse = zéro)">Clôturer les retardataires</button>`:''}</div>`}).join('')+'</div>'+
-  (info.etapes.some(t=>t.actif)?`<p style="margin:10px 0 0"><button class="dg" data-tout="1">Tout verrouiller pour ${esc(cl)}</button></p>`:'')}
+  (info.etapes.some(t=>t.actif)?`<p style="margin:10px 0 0"><button class="dg" data-tout="1">Tout verrouiller pour ${esc(cl)}</button></p>`:'');
+ renderEvalSuivi(cl,info,eleves)}
+function renderEvalSuivi(cl,info,eleves){const box=$('#evalSuivi');
+ if(!suiviK||suiviK<1||suiviK>5)suiviK=(info.etapes.findIndex(t=>t.actif)+1)||1;
+ const k=suiviK,t=info.etapes[k-1],ch=t.chrono,rest=restantMs(t,false),actif=t.actif&&ch&&!ch.fin&&!ch.pause;
+ const lignes=eleves.slice().sort((a,b)=>(a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr')).map(r=>{
+  const ev=(r.evaluation&&r.evaluation.etapes&&r.evaluation.etapes[k])||{},rep=ev.reponses||{},nb=Object.keys(rep).length,zeros=Object.keys(ev.fermees||{}).filter(q=>ev.fermees[q]).length,rs=restantMs(t,r.tiers);
+  const st=ev.terminee?(ev.tempsEcoule?'temps':'fini'):(rs!==null&&rs<=0?'temps':(ev.debut?'cours':'pas'));
+  const tag={pas:['Pas commencé','t-new'],cours:['En cours','t-run'],fini:['Terminé','t-fin'],temps:['Temps écoulé','t-time']}[st];
+  return `<tr><td class="who"><b>${esc(r.prenom)} ${esc(r.nom)}</b></td><td class="c"><input type="checkbox" data-tiers="${esc(r.id)}" ${r.tiers?'checked':''} aria-label="Tiers-temps pour ${esc(r.prenom)} ${esc(r.nom)}"></td>
+  <td class="c">${st==='cours'?(nb+1)+' / 20':'—'}</td><td class="c">${nb-zeros} / 20</td><td class="c">${zeros?`<span class="nt n-lo">⚠ ${zeros}</span>`:'—'}</td>
+  <td><span class="tag ${tag[1]}">${tag[0]}</span>${ev.terminee&&ev.note!=null?` <span class="small">${String(ev.note).replace('.',',')} / 20</span>`:''}</td>
+  <td class="c">${st==='cours'||st==='pas'&&rs!==null&&rs>0?liveSpan(rs,actif):'—'}</td></tr>`}).join('');
+ box.innerHTML=`<h3 style="font-size:17px;margin:16px 0 6px">Suivi en direct · étape <select id="suiviEtape" aria-label="Étape suivie">${[1,2,3,4,5].map(i=>`<option value="${i}" ${i===k?'selected':''}>${i} · ${NOM_ETAPE[i]}${info.etapes[i-1].actif?' (activée)':''}</option>`).join('')}</select></h3>
+ <p class="small">${t.actif||ch?`Temps restant de la classe : ${rest!==null?liveSpan(rest,actif):'—'}${ch&&ch.pause?' · en pause':''}${ch&&ch.fin?' · étape terminée':''}${ch&&ch.extra?' · +'+Math.round(ch.extra/60000)+' min ajoutées':''}. `:'Étape non activée pour cette classe. '}Les temps individuels tiennent compte du tiers-temps. Actualisation automatique toutes les 10 secondes.</p>
+ <div class="scroll"><table><thead><tr><th>Élève</th><th class="c" title="Tiers-temps : 33 min 20 s au lieu de 25 min">⅓ temps</th><th class="c">Question en cours</th><th class="c">Réponses</th><th class="c" title="Questions mises à zéro après une sortie de page de plus de 2 secondes">Sorties pénalisées</th><th>Statut</th><th class="c">Temps restant</th></tr></thead><tbody>${lignes||'<tr><td colspan="7">Aucun élève dans cette classe.</td></tr>'}</tbody></table></div>`}
 const evalMsg=t=>{$('#evalMsg').textContent=t};
+setInterval(()=>{const dt=performance.now()-fetchPerf;document.querySelectorAll('.chrono-live').forEach(el=>{const base=Number(el.dataset.rest),ms=el.dataset.run==='1'?base-dt:base;el.textContent='⏱ '+fmtMs(ms);el.classList.toggle('over',ms<=0)})},1000);
+$('#evalSuivi').addEventListener('change',async e=>{
+ if(e.target.id==='suiviEtape'){suiviK=+e.target.value;render();return}
+ const id=e.target.dataset&&e.target.dataset.tiers;if(!id)return;
+ try{const r=await call('tiersTemps',pwd,id,e.target.checked);if(r.erreur)throw new Error(r.erreur);evalMsg(e.target.checked?'Tiers-temps accordé.':'Tiers-temps retiré.');await load()}catch(err){e.target.checked=!e.target.checked;evalMsg(err.message||'Commande impossible.')}});
+
 $('#evalClasse').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const cl=$('#cls').value;if(!cl||!data.classesEval||!data.classesEval[cl])return;const info=data.classesEval[cl],n=info.effectif;
  try{
   if(b.dataset.etape){const k=+b.dataset.etape,t=info.etapes[k-1],actif=!t.actif;
@@ -192,6 +221,8 @@ $('#evalClasse').addEventListener('click',async e=>{const b=e.target.closest('bu
     if(p<n&&!confirm('Seulement '+p+' élève(s) sur '+n+' ont validé l’entraînement de l’étape '+k+'. Débloquer quand même l’évaluation pour la classe '+cl+' ?'))return}
    if(!actif&&t.commencees>t.terminees&&!confirm('Des élèves de '+cl+' sont en cours d’évaluation : ils seront mis en pause et reprendront là où ils en étaient au prochain déblocage. Verrouiller l’étape '+k+' ?'))return;
    evalMsg('Mise à jour…');const r=await call('evaluationClasse',pwd,cl,k,actif);if(r.erreur)throw new Error(r.erreur);evalMsg('Étape '+k+(actif?' débloquée':' verrouillée')+' pour la classe '+cl+'.')}
+  else if(b.dataset.plus){const k=+b.dataset.plus;evalMsg('Ajout du temps…');const r=await call('ajouterTempsClasse',pwd,cl,k,5);if(r.erreur)throw new Error(r.erreur);evalMsg('5 minutes ajoutées à la classe '+cl+' pour l’étape '+k+'.')}
+  else if(b.dataset.fin){const k=+b.dataset.fin;if(!confirm('Terminer l’étape '+k+' pour la classe '+cl+' ? Le temps tombe à zéro : les élèves qui ont commencé sont clôturés (questions sans réponse = zéro) et ceux qui n’ont pas commencé ne pourront plus la passer.'))return;evalMsg('Clôture de l’étape…');const r=await call('terminerEtapeClasse',pwd,cl,k);if(r.erreur)throw new Error(r.erreur);evalMsg('Étape '+k+' terminée : '+r.clotures+' élève(s) clôturé(s).')}
   else if(b.dataset.cloture){const k=+b.dataset.cloture;if(!confirm('Clôturer l’étape '+k+' pour les élèves de '+cl+' qui l’ont commencée sans la terminer ? Leurs questions sans réponse compteront zéro.'))return;
    evalMsg('Clôture…');const r=await call('cloturerEtapeClasse',pwd,cl,k);if(r.erreur)throw new Error(r.erreur);evalMsg(r.clotures+' élève(s) clôturé(s) pour l’étape '+k+'.')}
   else if(b.dataset.tout){if(!confirm('Verrouiller toutes les évaluations de la classe '+cl+' ?'))return;evalMsg('Mise à jour…');const r=await call('verrouillerClasse',pwd,cl);if(r.erreur)throw new Error(r.erreur);evalMsg('Toutes les évaluations de '+cl+' sont verrouillées.')}
@@ -224,7 +255,7 @@ $('#accountsBody').addEventListener('click',async e=>{const row=e.target.closest
 async function enter(){pwd=$('#pwd').value||pwd;if(!pwd)return;$('#lmsg').textContent='Vérification…';
  try{const r=await call('tableau',pwd);if(r.erreur)throw new Error(r.erreur);try{sessionStorage.setItem('bin-pwd',pwd)}catch(e){}
   const a=await call('comptesEleves',pwd);if(a.erreur)throw new Error(a.erreur);accounts=a.eleves;
-  window.t0=Date.now();$('#loginBox').hidden=true;$('#app').hidden=false;data=r;render();renderAccounts();clearInterval(timer);timer=setInterval(()=>{window.t0=Date.now();load()},5000)}
+  window.t0=Date.now();$('#loginBox').hidden=true;$('#app').hidden=false;data=r;fetchPerf=performance.now();render();renderAccounts();clearInterval(timer);timer=setInterval(()=>{window.t0=Date.now();load()},10000)}
  catch(e){$('#lmsg').textContent=e.message||'Erreur'}}
 $('#enter').onclick=enter;$('#pwd').addEventListener('keydown',e=>{if(e.key==='Enter')enter()});
 if(pwd)enter();

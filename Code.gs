@@ -664,6 +664,7 @@ function appliquerSortiesExpirees_(sh, row, o, e, k, mode) {
   if (p.mode === 'notee' ? !(e.controle && e.controle[k]) : !e.evaluation.etapes[k]) return [];
   var migration = p.mode === 'classe' && e.evaluation.etapes[k].version !== 2;
   var a = porteeEtat_(e, p), now = Date.now(), applied = [];
+  if (a.terminee) return [];
   a.sorties.forEach(function (event) {
     if (event.statut !== 'en_attente' || now < Number(event.echeance)) return;
     if (a.reponses[event.question] === undefined) {
@@ -707,7 +708,7 @@ function sortie(token, k) {
 
 /** Question courante. mode 'notee' + k : contrôle noté de l'étape k ; sinon évaluation de classe pilotée par le professeur. */
 function evaluationQuestion(token, mode, kStep) {
-  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var session = eleveParToken_(token); if (!session) return { erreur: 'Session expirée. Reconnecte-toi.' };
     var c = config_(), e = etat_(session.data), p = portee_(c, mode, kStep, session.data.id, session.data.classe, e);
@@ -724,7 +725,19 @@ function evaluationQuestion(token, mode, kStep) {
           penalites: numeros(pendingPenalties), done: e.done };
       var refus = porteeAcces_(e, c, p); if (refus) return { erreur: refus };
     } else if (!p.ouvert) return { active: false, etape: k };
+    if (p.mode === 'classe') chronoAssurer_(p.classe, k, c);
     var a = porteeEtat_(e, p), Q = porteeQ_(p, e), index = 1;
+    var maintenant = Date.now(), dureeE = dureeEleve_(e), reste = tempsRestant_(p, e, a, maintenant);
+    if (a.terminee && a.tempsEcoule && !a.tempsVu) {   // clôturée par le temps (ou par le professeur) : le résultat est annoncé une fois à l'élève
+      a.tempsVu = true;
+      session.sh.getRange(session.row, IDX.etapes_json).setValue(JSON.stringify(e));
+      return { terminee: true, tempsEcoule: true, mode: p.mode, etape: k, note: a.note, bon: a.bon, total: Q.length, penalites: numeros(pendingPenalties), done: e.done };
+    }
+    if (!a.terminee && reste !== null && reste <= 0) {
+      if (!a.debut) return { active: false, tempsEcoule: true, mode: p.mode, etape: k };
+      cloturerTemps_(session.sh, session.row, session.data, e, p, true);
+      return { terminee: true, tempsEcoule: true, mode: p.mode, etape: k, note: a.note, bon: a.bon, total: Q.length, penalites: numeros(pendingPenalties), done: e.done };
+    }
     while (index <= Q.length && a.reponses[index] !== undefined) index++;
     if (index > Q.length) {
       if (!a.terminee) porteeFin_(session.sh, session.row, session.data, e, p);
@@ -736,7 +749,7 @@ function evaluationQuestion(token, mode, kStep) {
     if (a.terminee && p.mode === 'classe') return { active: false, attente: true, etape: k, etapeTerminee: true, note: a.note };
     var hold = a.sorties.filter(function (event) { return event.statut === 'en_attente'; })[0];
     if (hold) return { active: false, attente: true, etape: k, attenteConfirmation: true, mode: p.mode,
-      question: hold.question, eventId: hold.id, echeance: Number(hold.echeance), restant: Math.max(0, Number(hold.echeance) - Date.now()) };
+      question: hold.question, eventId: hold.id, echeance: Number(hold.echeance), restant: Math.max(0, Number(hold.echeance) - Date.now()), tempsRestant: reste };
     if (!a.debut) {
       a.debut = Date.now();
       session.sh.getRange(session.row, IDX.etapes_json).setValue(JSON.stringify(e));
@@ -744,13 +757,14 @@ function evaluationQuestion(token, mode, kStep) {
     var x = Q[index - 1];
     return { active: true, mode: p.mode, etape: k, question: index, total: Q.length, t: x.t, q: x.q,
       o: x.o ? melange_(x.o, porteeSel_(p, index)) : null,
+      tempsRestant: reste, tempsDuree: dureeE, tiers: !!e.tiersTemps,
       penalites: numeros(pendingPenalties) };
   } finally { lock.releaseLock(); }
 }
 
 function enregistrerReponseEvaluation(token, index, reponse, mode, kStep) {
   index = +index;
-  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var session = eleveParToken_(token); if (!session) return { erreur: 'Session expirée. Reconnecte-toi.' };
     var c = config_(), p = portee_(c, mode, kStep, session.data.id, session.data.classe, etat_(session.data));
@@ -759,9 +773,15 @@ function enregistrerReponseEvaluation(token, index, reponse, mode, kStep) {
     var Q = (k >= 1 && k <= NB) ? porteeQ_(p, e) : [];
     if (index < 1 || index > Q.length) return { erreur: 'Question inconnue.' };
     var refus = porteeAcces_(e, c, p);
-    if (p.mode === 'notee' && e.done[k]) return { erreur: 'Cette question est déjà terminée ou verrouillée.' };
+    if (p.mode === 'notee' && e.done[k] && !(e.controle[k] && e.controle[k].tempsEcoule)) return { erreur: 'Cette question est déjà terminée ou verrouillée.' };
     if (refus) return { erreur: refus };
-    var a = porteeEtat_(e, p);
+    var a = porteeEtat_(e, p), msgTemps = 'Le temps est écoulé : ta réponse n’a pas été enregistrée.';
+    if (a.terminee && a.tempsEcoule) return { erreur: msgTemps, tempsEcoule: true, terminee: true, etape: k };
+    var reste = tempsRestant_(p, e, a, Date.now());
+    if (!a.terminee && reste !== null && reste <= 0) {
+      if (a.debut) cloturerTemps_(sh, r, o, e, p, false);
+      return { erreur: msgTemps, tempsEcoule: true, terminee: true, etape: k };
+    }
     appliquerSortiesExpirees_(sh, r, o, e, k, p.mode);
     var next = 1; while (next <= Q.length && a.reponses[next] !== undefined) next++;
     if (a.terminee || index !== next) return { erreur: 'Cette question est déjà terminée ou verrouillée.' };
@@ -1114,6 +1134,20 @@ function tableau(mdp) {
       var e = etat_(o), et = {};
       for (var s = 1; s <= NB; s++) appliquerSortiesExpirees_(sh, rowIndex + 2, o, e, s);
       for (var sn = 1; sn <= 4; sn++) appliquerSortiesExpirees_(sh, rowIndex + 2, o, e, sn, 'notee');
+      if (x[IDX.mot_de_passe_hash - 1]) {   // temps écoulé : clôture automatique, questions sans réponse = 0
+        var tNow = Date.now(), dE = dureeEleve_(e);
+        for (var st = 1; st <= NB; st++) {
+          var aT = e.evaluation.etapes[st];
+          if (aT && aT.debut && !aT.terminee) {
+            var rT = restantClasse_(chronoClasse_(o.classe, st), dE, tNow);
+            if (rT !== null && rT <= 0) cloturerTemps_(sh, rowIndex + 2, o, e, pClasse_(o, st, c), false);
+          }
+        }
+        for (var sc2 = 1; sc2 <= 4; sc2++) {
+          var cT = e.controle[sc2];
+          if (cT && cT.debut && !cT.terminee && dE - (tNow - cT.debut) <= 0) cloturerTemps_(sh, rowIndex + 2, o, e, pNotee_(o, sc2, c), false);
+        }
+      }
       for (var j = 1; j <= NB; j++) {
         var n = e.notes[j];
         et[j] = n ? { note: n.note, bon: n.bon, n: n.n, quiz: n.quiz || [], sec: n.sec || 0, sortie: n.sortie || 0, date: e.done[j] } : null;
@@ -1133,7 +1167,7 @@ function tableau(mdp) {
           });
           var zeros = Object.keys(ev.fermees || {}).filter(function (question) { return ev.fermees[question]; }).length;
           var stageSeconds = Number(ev.sec) || (ev.debut ? Math.max(0, Math.round((Date.now() - ev.debut) / 1000)) : 0);
-          evaluations[s] = { debut: !!ev.debut, reponses: ev.reponses || {}, fermees: ev.fermees || {},
+          evaluations[s] = { debut: !!ev.debut, tempsEcoule: !!ev.tempsEcoule, reponses: ev.reponses || {}, fermees: ev.fermees || {},
             sorties: ev.sorties || [], terminee: !!ev.terminee, note: ev.note, bon: correct,
             faux: Math.max(0, answered.length - correct), zerosSortie: zeros,
             n: ev.terminee ? ev.n : quiz.length, quiz: ev.quiz || [], sec: stageSeconds };
@@ -1175,6 +1209,7 @@ function tableau(mdp) {
           }
         }
       }
+      var tiersFlag = !!e.tiersTemps;
       var entrainement = {};
       for (var se = 1; se <= 4; se++) {
         var en = e.entrainement[se];
@@ -1182,7 +1217,7 @@ function tableau(mdp) {
       }
       return { id: x[0], nom: x[1], prenom: x[2], classe: x[3], identifiant: x[IDX.identifiant - 1],
         debut: ms_(x[4]), der: ms_(x[5]), ok: +x[6] || 0, ko: +x[7] || 0, ind: +x[8] || 0,
-        et: et, controles: controles, exo: e.exo, entrainement: entrainement, evaluation: { etapes: evaluations, historique: e.evaluation.historique || {}, bilan: {
+        et: et, controles: controles, exo: e.exo, entrainement: entrainement, tiers: tiersFlag, evaluation: { etapes: evaluations, historique: e.evaluation.historique || {}, bilan: {
           terminees: etapesTerminees, totalEtapes: NB, bon: totalBon, faux: totalFaux,
           zerosSortie: totalSorties, duree: duree,
           note: etapesTerminees === NB ? Math.round(totalBon / (NB * 20) * 200) / 10 : null
@@ -1192,8 +1227,12 @@ function tableau(mdp) {
   var classesSortie = {};
   classesExistantes_().forEach(function (cl) { if (!classesEval[cl]) classesEval[cl] = { effectif: 0, stats: { 1: { c: 0, t: 0 }, 2: { c: 0, t: 0 }, 3: { c: 0, t: 0 }, 4: { c: 0, t: 0 }, 5: { c: 0, t: 0 } } }; });
   Object.keys(classesEval).forEach(function (cl) {
-    var act = evalClasse_(cl, c), K = classesEval[cl];
-    classesSortie[cl] = { effectif: K.effectif, etapes: [1, 2, 3, 4, 5].map(function (s) { return { actif: !!act[s - 1], commencees: K.stats[s].c, terminees: K.stats[s].t }; }) };
+    var act = evalClasse_(cl, c), K = classesEval[cl], chr = classeLue_(cl).chrono || {}, tNow = Date.now();
+    classesSortie[cl] = { effectif: K.effectif, etapes: [1, 2, 3, 4, 5].map(function (s) {
+      var ch = chr[s], ec = ch && ch.debut ? chronoEcoule_(ch, tNow) : 0;
+      return { actif: !!act[s - 1], commencees: K.stats[s].c, terminees: K.stats[s].t,
+        chrono: ch && ch.debut ? { ecoule: ec, extra: ch.extra || 0, fin: !!ch.fin, pause: !!ch.pauseDepuis } : null };
+    }) };
   });
   var analyse = {};
   [1, 2, 3, 4, 5].forEach(function (s) {
@@ -1201,6 +1240,7 @@ function tableau(mdp) {
   });
   return { now: Date.now(), rows: rows, code: c.CODE_SEANCE, ouvert: String(c.OUVERT).toUpperCase() === 'OUI',
     libres: libres_(c), seuil: seuil_(c), labels: labels, analyse: analyse, delaiSortie: DELAI_SORTIE_MS / 1000,
+    dureeEval: DUREE_EVAL_MS, dureeTiers: DUREE_TIERS_MS,
     cfg: { compte: evalCompte_(c), controleLibre: controleLibre_(c), valeurs: String(c.EVAL_VALEURS || 'PERSO').toUpperCase(), nbEntrainement: NB_ENTRAINEMENT },
     classesEval: classesSortie, evaluation: { active: false, etape: 0, total: 20, participants: 0, terminees: 0 } };
   } finally { lock.releaseLock(); }
@@ -1294,7 +1334,7 @@ function supprimerCompteEleve(mdp, id) {
 /* ---------- évaluation par classe et par étape ----------
  * Feuille « Classes » : une ligne par classe, une colonne par étape (OUI = évaluation activée pour toute la classe).
  * Chaque classe est indépendante : modifier une classe n'affecte jamais les autres. */
-function classesFeuille_() { return feuille_('Classes', [['classe', 'etape1', 'etape2', 'etape3', 'etape4', 'etape5', 'modifie']]); }
+function classesFeuille_() { return feuille_('Classes', [['classe', 'etape1', 'etape2', 'etape3', 'etape4', 'etape5', 'modifie', 'chrono']]); }
 function classeNorm_(s) { return propre_(s, 12).toUpperCase(); }
 function evalClasseLigne_(sh, classe) {
   var last = sh.getLastRow(); if (last < 2) return 0;
@@ -1302,19 +1342,33 @@ function evalClasseLigne_(sh, classe) {
   for (var i = 0; i < v.length; i++) if (classeNorm_(v[i][0]) === classe) return i + 2;
   return 0;
 }
-/** Tableau de 5 booléens : étape activée (true) ou désactivée (false) pour la classe. */
+/** Ligne d'une classe : étapes activées et chronomètres. Lecture mise en cache 20 s (invalidée à chaque écriture) pour ménager les quotas. */
+function classeLue_(classe, frais) {
+  var cache = CacheService.getScriptCache(), cle = 'cl|' + classe;
+  if (!frais) { var brut = cache.get(cle); if (brut) return JSON.parse(brut); }
+  var sh = classesFeuille_(), r = classe ? evalClasseLigne_(sh, classe) : 0, res = { existe: !!r, actives: null, chrono: {} };
+  if (r) {
+    var v = sh.getRange(r, 1, 1, 8).getValues()[0];
+    res.actives = v.slice(1, 6).map(function (x) { return String(x).toUpperCase() === 'OUI'; });
+    try { res.chrono = v[7] ? JSON.parse(v[7]) : {}; } catch (x) { res.chrono = {}; }
+  }
+  cache.put(cle, JSON.stringify(res), 20);
+  return res;
+}
 function evalClasse_(classe, c) {
   classe = classeNorm_(classe);
-  var sh = classesFeuille_(), r = classe ? evalClasseLigne_(sh, classe) : 0;
-  if (r) return sh.getRange(r, 2, 1, NB).getValues()[0].map(function (x) { return String(x).toUpperCase() === 'OUI'; });
+  var st = classe ? classeLue_(classe) : { existe: false };
+  if (st.existe) return st.actives;
   c = c || config_();
   var ancien = String(c.EVALUATION_ACTIVE).toUpperCase() === 'OUI', k = Number(c.EVALUATION_ETAPE) || 0;   // ancien réglage global, repris tant qu'il n'a pas été migré
   return [1, 2, 3, 4, 5].map(function (s) { return ancien && s === k; });
 }
-function evalClasseEcrire_(classe, actives) {
+function evalClasseEcrire_(classe, actives, chrono) {
   var sh = classesFeuille_(), r = evalClasseLigne_(sh, classe);
-  var ligne = [classe].concat(actives.map(function (a) { return a ? 'OUI' : 'NON'; })).concat([new Date()]);
+  if (chrono === undefined) chrono = classeLue_(classe, true).chrono || {};
+  var ligne = [classe].concat(actives.map(function (a) { return a ? 'OUI' : 'NON'; })).concat([new Date(), JSON.stringify(chrono)]);
   if (r) sh.getRange(r, 1, 1, ligne.length).setValues([ligne]); else sh.appendRow(ligne);
+  CacheService.getScriptCache().remove('cl|' + classe);
 }
 function evalProfil_(classe, c) {
   var a = evalClasse_(classe, c), k = 0;
@@ -1343,6 +1397,107 @@ function cloturerEvaluation_(sh, row, values, etape, c) {
   for (var j = 1; j <= Q.length; j++) if (a.reponses[j] === undefined) a.reponses[j] = '';
   finaliserEvaluation_(sh, row, o, e, etape);
 }
+/* ---------- chronomètre des évaluations : 25 minutes par étape ----------
+ * Classe : le chronomètre part quand le professeur débloque l'étape, s'arrête quand il la verrouille (pause),
+ * peut recevoir des minutes supplémentaires, et se termine d'un clic. Le temps est toujours calculé côté serveur.
+ * Contrôle autonome : le temps part du premier affichage de la première question de l'élève.
+ * Tiers-temps : indicateur par élève (33 min 20 s au lieu de 25 min). */
+var DUREE_EVAL_MS = 25 * 60 * 1000;
+var DUREE_TIERS_MS = 2000 * 1000;
+var AJOUT_TEMPS_MS = 5 * 60 * 1000;
+function dureeEleve_(e) { return e.tiersTemps ? DUREE_TIERS_MS : DUREE_EVAL_MS; }
+function chronoClasse_(classe, k) { return (classeLue_(classeNorm_(classe)).chrono || {})[k] || null; }
+function chronoEcoule_(ch, now) { return Math.max(0, (ch.fin || ch.pauseDepuis || now) - ch.debut - (ch.pause || 0)); }
+function restantClasse_(ch, duree, now) {
+  if (!ch || !ch.debut) return null;
+  if (ch.fin) return 0;
+  return duree + (ch.extra || 0) - chronoEcoule_(ch, now);
+}
+/** Temps restant (ms) pour l'élève sur la portée p, ou null si le chronomètre de la classe n'existe pas encore. */
+function tempsRestant_(p, e, a, now) {
+  var d = dureeEleve_(e);
+  if (p.mode === 'notee') return a.debut ? d - (now - a.debut) : d;
+  return restantClasse_(chronoClasse_(p.classe, p.k), d, now);
+}
+/** Crée le chronomètre d'une étape déjà activée avant l'arrivée de cette fonctionnalité (démarre à la première demande). */
+function chronoAssurer_(classe, k, c) {
+  classe = classeNorm_(classe);
+  var st = classeLue_(classe, true), chr = st.chrono || {};
+  if (chr[k] && chr[k].debut) return chr[k];
+  chr[k] = { debut: Date.now(), pause: 0, pauseDepuis: 0, extra: 0, fin: 0 };
+  evalClasseEcrire_(classe, evalClasse_(classe, c), chr);
+  return chr[k];
+}
+/** Clôture une évaluation dont le temps est écoulé : questions sans réponse = 0, note sur 20, résultat enregistré. */
+function cloturerTemps_(sh, row, o, e, p, vu) {
+  var a = porteeEtat_(e, p);
+  if (a.terminee) return false;
+  a.tempsEcoule = true; a.tempsEcouleLe = Date.now();
+  if (vu) a.tempsVu = true;
+  porteeFin_(sh, row, o, e, p);
+  journal_().appendRow([new Date(), o.id, o.prenom, o.nom, o.classe, 'temps écoulé : évaluation clôturée', p.k, porteeNom_(p) + ' · questions sans réponse = 0']);
+  return true;
+}
+function pClasse_(o, k, c) { return { mode: 'classe', k: k, id: o.id, c: c, classe: classeNorm_(o.classe), ouvert: true }; }
+function pNotee_(o, k, c) { return { mode: 'notee', k: k, id: o.id, c: c, ouvert: true }; }
+function objLigne_(values) { var o = {}; COLS.forEach(function (col, j) { o[col] = values[j]; }); return o; }
+/** Ajoute des minutes à toute la classe pour une étape. */
+function ajouterTempsClasse(mdp, classe, etape, minutes) {
+  var c = config_();
+  if (String(mdp) !== c.MOT_DE_PASSE_PROF) return { erreur: 'Mot de passe incorrect.' };
+  classe = classeNorm_(classe); etape = Number(etape); minutes = Number(minutes) || 5;
+  if (!classe || !(etape >= 1 && etape <= NB)) return { erreur: 'Classe ou étape invalide.' };
+  if (!(minutes >= 1 && minutes <= 60)) return { erreur: 'Durée à ajouter : 1 à 60 minutes.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var st = classeLue_(classe, true), chr = st.chrono || {}, ch = chr[etape];
+    if (!st.existe || !st.actives[etape - 1] || !ch || !ch.debut) return { erreur: 'Cette étape n’est pas en cours pour la classe ' + classe + '.' };
+    if (ch.fin) return { erreur: 'Cette étape est terminée : verrouille-la puis débloque-la pour redémarrer un chronomètre.' };
+    ch.extra = (ch.extra || 0) + minutes * 60000;
+    evalClasseEcrire_(classe, st.actives, chr);
+    journal_().appendRow([new Date(), '', '', '', classe, 'temps ajouté à la classe', etape, '+' + minutes + ' min']);
+    return { ok: true, extra: ch.extra };
+  } finally { lock.releaseLock(); }
+}
+/** Termine l'étape pour toute la classe : le temps tombe à zéro et les élèves ayant commencé sont clôturés. */
+function terminerEtapeClasse(mdp, classe, etape) {
+  var c = config_();
+  if (String(mdp) !== c.MOT_DE_PASSE_PROF) return { erreur: 'Mot de passe incorrect.' };
+  classe = classeNorm_(classe); etape = Number(etape);
+  if (!classe || !(etape >= 1 && etape <= NB)) return { erreur: 'Classe ou étape invalide.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var st = classeLue_(classe, true), chr = st.chrono || {}, now = Date.now();
+    if (!st.existe || !st.actives[etape - 1]) return { erreur: 'Cette étape n’est pas activée pour la classe ' + classe + '.' };
+    var ch = chr[etape] = chr[etape] || { debut: now, pause: 0, pauseDepuis: 0, extra: 0, fin: 0 };
+    if (ch.fin) return { erreur: 'Cette étape est déjà terminée.' };
+    if (ch.pauseDepuis) { ch.pause = (ch.pause || 0) + now - ch.pauseDepuis; ch.pauseDepuis = 0; }
+    ch.fin = now;
+    evalClasseEcrire_(classe, st.actives, chr);
+    var sh = eleves_(), last = sh.getLastRow(), n = 0;
+    if (last >= 2) sh.getRange(2, 1, last - 1, COLS.length).getValues().forEach(function (values, i) {
+      if (classeNorm_(values[IDX.classe - 1]) !== classe || !values[IDX.mot_de_passe_hash - 1]) return;
+      var o = objLigne_(values), e = etat_(o), a = e.evaluation.etapes[etape];
+      if (a && a.debut && !a.terminee && cloturerTemps_(sh, i + 2, o, e, pClasse_(o, etape, c), false)) n++;
+    });
+    journal_().appendRow([new Date(), '', '', '', classe, 'étape terminée par le professeur', etape, n + ' élève(s) clôturé(s)']);
+    return { ok: true, clotures: n };
+  } finally { lock.releaseLock(); }
+}
+/** Tiers-temps : 33 min 20 s au lieu de 25 min pour cet élève (toutes les évaluations). */
+function tiersTemps(mdp, id, actif) {
+  if (String(mdp) !== config_().MOT_DE_PASSE_PROF) return { erreur: 'Mot de passe incorrect.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = eleves_(), r = trouver_(sh, id); if (!r) return { erreur: 'Élève introuvable.' };
+    var o = ligne_(sh, r), e = etat_(o);
+    e.tiersTemps = !!actif;
+    sh.getRange(r, IDX.etapes_json).setValue(JSON.stringify(e));
+    journal_().appendRow([new Date(), id, o.prenom, o.nom, o.classe, actif ? 'tiers-temps accordé' : 'tiers-temps retiré', '', '']);
+    return { ok: true, tiers: !!actif };
+  } finally { lock.releaseLock(); }
+}
+
 /** Active ou désactive l'évaluation d'une étape pour UNE classe (sans effet sur les autres classes). */
 function evaluationClasse(mdp, classe, etape, actif) {
   var c = config_();
@@ -1354,9 +1509,14 @@ function evaluationClasse(mdp, classe, etape, actif) {
   try {
     if (classesExistantes_().indexOf(classe) < 0) return { erreur: 'Classe inconnue : ' + classe + '.' };
     migrerEvaluationGlobale_(c);
-    var actives = evalClasse_(classe, config_());
+    var actives = evalClasse_(classe, config_()), chr = classeLue_(classe, true).chrono || {}, ch = chr[etape], now = Date.now();
     actives[etape - 1] = !!actif;
-    evalClasseEcrire_(classe, actives);
+    if (actif) {
+      var maxi = DUREE_TIERS_MS + (ch && ch.extra || 0);
+      if (!ch || !ch.debut || ch.fin || chronoEcoule_(ch, now) >= maxi) chr[etape] = { debut: now, pause: 0, pauseDepuis: 0, extra: 0, fin: 0 };
+      else if (ch.pauseDepuis) { ch.pause = (ch.pause || 0) + now - ch.pauseDepuis; ch.pauseDepuis = 0; }
+    } else if (ch && ch.debut && !ch.fin && !ch.pauseDepuis) ch.pauseDepuis = now;
+    evalClasseEcrire_(classe, actives, chr);
     journal_().appendRow([new Date(), '', '', '', classe, 'évaluation ' + (actif ? 'débloquée' : 'verrouillée') + ' pour la classe', etape, 'étape ' + etape + ' · ' + (actif ? 'activée' : 'désactivée')]);
     return { ok: true, classe: classe, etapes: actives };
   } finally { lock.releaseLock(); }
@@ -1370,7 +1530,9 @@ function verrouillerClasse(mdp, classe) {
   try {
     if (classesExistantes_().indexOf(classe) < 0) return { erreur: 'Classe inconnue : ' + classe + '.' };
     migrerEvaluationGlobale_(c);
-    evalClasseEcrire_(classe, [false, false, false, false, false]);
+    var chrV = classeLue_(classe, true).chrono || {}, maintenant = Date.now();
+    Object.keys(chrV).forEach(function (k) { var x = chrV[k]; if (x && x.debut && !x.fin && !x.pauseDepuis) x.pauseDepuis = maintenant; });
+    evalClasseEcrire_(classe, [false, false, false, false, false], chrV);
     journal_().appendRow([new Date(), '', '', '', classe, 'toutes les évaluations verrouillées pour la classe', '', '']);
     return { ok: true, classe: classe, etapes: [false, false, false, false, false] };
   } finally { lock.releaseLock(); }
